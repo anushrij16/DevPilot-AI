@@ -1,0 +1,44 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+/secrets/
+**/secrets/
+credentials.json
+**/credentials.json
+credentials.*
+**/credentials.*
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+**/.netrc
+**/.pypirc
+**/.aws/credentials
+**/id_rsa
+**/id_ed25519
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# JavaScript
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Local tooling
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# The pre-existing, empty nested Git root is preserved but is not part of this project.
+/DevPilot-AI/

@@ -1,0 +1,28 @@
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    app_name: str = "DevPilot AI API"
+    environment: str = "development"
+    database_url: str | None = None
+    cors_origins: str = "http://localhost:5173,http://localhost:8080"
+    openai_api_key: str | None = None
+    openai_model: str | None = None
+    github_token: str | None = None
+    github_app_id: str | None = None
+    github_app_private_key: str | None = None
+
+    model_config = SettingsConfigDict(
+        env_file="../.env", env_file_encoding="utf-8", extra="ignore"
+    )
+
+    @property
+    def allowed_origins(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
