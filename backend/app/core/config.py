@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     github_token: str | None = None
     github_app_id: str | None = None
     github_app_private_key: str | None = None
+    workspace_root: str = "../backend/workspaces"
+    max_file_size_bytes: int = 1_048_576
 
     model_config = SettingsConfigDict(
         env_file="../.env", env_file_encoding="utf-8", extra="ignore"

@@ -121,3 +121,28 @@ T = TypeVar("T")
 class Page(BaseModel, Generic[T]):
     items: list[T]
     next_cursor: str | None = None
+
+
+class FilePreview(APIModel):
+    path: str
+    content: str
+    size_bytes: int
+
+
+class FileTreeNode(APIModel):
+    path: str
+    type: str
+    size_bytes: int | None = None
+    children: list["FileTreeNode"] = Field(default_factory=list)
+
+
+class DashboardStats(APIModel):
+    repositories: int
+    analyses: int
+    completed_analyses: int
+    failed_analyses: int
+    findings: int
+    bugs: int
+    security_findings: int
+    critical_findings: int
+    high_findings: int

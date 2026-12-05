@@ -4,7 +4,13 @@ Autonomous software engineering agent foundation for analyzing GitHub repositori
 
 ## Phase 1 status
 
-The workspace is initialized with a React + Vite + TypeScript + Tailwind frontend, a FastAPI backend with a health endpoint and initial SQLAlchemy/Pydantic contracts, PostgreSQL Docker Compose configuration, and project architecture/agent/task documentation. Repository analysis, authentication, AI/GitHub integrations, migrations, and production hardening remain planned work; no scans or patches are performed yet.
+The workspace is initialized with a React + Vite + TypeScript + Tailwind frontend, a FastAPI backend with health and repository-analysis contracts, SQLite persistence fallback, Docker Compose configuration, and project architecture/agent/task documentation.
+
+## Phase 3 status
+
+The backend now supports GitHub repository registration, metadata lookup, isolated Git workspaces, file trees and previews, Python AST checks, Bandit security findings, asynchronous analysis lifecycle, findings pagination, dashboard statistics, and proposed (unapplied) code-change review. Analysis never executes repository code or installs repository dependencies.
+
+Local development uses SQLAlchemy 2.0.37 with the pure-Python `pysqlite` driver and SQLite. PostgreSQL URLs are retained as a future configuration option but native async PostgreSQL drivers are not used on this Windows host.
 
 ## Project root
 

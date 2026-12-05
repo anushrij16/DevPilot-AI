@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import router as v1_router
 from app.core.config import get_settings
+from app.db import init_db
 
 settings = get_settings()
 
@@ -15,3 +16,8 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 app.include_router(v1_router)
+
+
+@app.on_event("startup")
+def startup_database() -> None:
+    init_db()

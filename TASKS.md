@@ -13,6 +13,20 @@
 - [ ] Run Docker Compose verification on a machine with Docker Desktop; Docker is not installed in this environment.
 - [ ] Verify SQLAlchemy model imports/migrations where Windows Application Control permits the installed SQLAlchemy native extension.
 
+## Phase 3 — Backend development (completed)
+
+- [x] Add repository registration, detail, listing, delete, and GitHub REST metadata integration.
+- [x] Add secure HTTPS-only GitHub clone handling and analysis-isolated workspaces.
+- [x] Add repository file trees and bounded source previews with traversal and symlink defenses.
+- [x] Add Python AST bug analysis, Bandit security scanning, and severity classification.
+- [x] Add queued/running/completed/failed analysis lifecycle and finding persistence.
+- [x] Add finding pagination, code-change proposals/review, and actual dashboard statistics.
+- [x] Add SQLite fallback persistence using SQLAlchemy 2.0.37 pure-Python-compatible operation.
+- [x] Add unit and integration coverage for API contracts, lifecycle, findings, AST, and path security.
+- [ ] Complete Alembic migrations and PostgreSQL migration verification.
+- [ ] Add authentication/authorization and multi-user repository ownership enforcement.
+- [ ] Add isolated resource-limited worker infrastructure and test/build execution.
+
 ## Parallel implementation streams
 
 These are separate bounded work streams for frontend, backend, AI integration, and testing agents. They may start in parallel using the stable contract in `ARCHITECTURE.md`; coordinate contract changes rather than duplicating DTO definitions.
@@ -28,9 +42,12 @@ These are separate bounded work streams for frontend, backend, AI integration, a
 
 ### Backend agent — API, authorization, and persistence
 
-- Implement repository registration/listing, analysis lifecycle, finding pagination, and change-review endpoints.
-- Add Alembic migrations from the initial SQLAlchemy schema and repository-level service boundaries.
-- Add authentication/authorization before exposing repository data to multiple users; validate GitHub URLs and enforce ownership at every query.
+- [x] Implement repository registration/listing/detail/delete, GitHub metadata lookup, and analysis lifecycle endpoints.
+- [x] Implement finding pagination, change review, dashboard statistics, file trees, and source previews.
+- [x] Implement SQLite persistence with SQLAlchemy pure-Python operation and isolate workspaces under the configured root.
+- [x] Implement AST analysis, severity classification, and Bandit security scanning.
+- [ ] Add Alembic migrations from the initial SQLAlchemy schema and repository-level service boundaries.
+- [ ] Add authentication/authorization before exposing repository data to multiple users; validate ownership at every query.
 - **Acceptance:** OpenAPI matches the shared contract, migrations apply cleanly to PostgreSQL, and endpoint/service tests cover validation, authorization, pagination, and lifecycle transitions.
 
 ### AI integration agent — safe analysis and generation adapters
@@ -42,9 +59,11 @@ These are separate bounded work streams for frontend, backend, AI integration, a
 
 ### Testing agent — quality and security guardrails
 
-- Add contract tests for API request/response shapes, persistence/migration tests against PostgreSQL, and frontend API/UI tests.
-- Add test fixtures for authorization boundaries, malicious repository content, URL/SSRF validation, and generated patch review/approval.
-- Establish CI checks for type/build/lint, Python tests, migration checks, and dependency/security scanning.
+- [x] Add contract tests for API request/response shapes and URL validation.
+- [x] Add integration tests for repository registration, analysis lifecycle, findings, and change review.
+- [x] Add malicious path and AST analysis fixtures.
+- [ ] Add PostgreSQL migration and authorization boundary tests.
+- [ ] Establish CI checks for type/build/lint, migration checks, and dependency/security scanning.
 - **Acceptance:** checks run without real provider credentials, report failures explicitly, and include regression cases for the documented trust boundaries.
 
 ## Release readiness (after parallel streams)
