@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "oxlint",
+    "lint": "eslint src",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -14,12 +14,17 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@babel/core": "^8.1.5",
+    "@babel/eslint-parser": "^8.1.5",
+    "@babel/plugin-syntax-jsx": "^8.1.5",
+    "@babel/plugin-syntax-typescript": "^8.1.5",
     "@tailwindcss/vite": "^4.1.0",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
-    "oxlint": "^1.94.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
     "tailwindcss": "^4.1.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"

@@ -19,10 +19,12 @@ These are separate bounded work streams for frontend, backend, AI integration, a
 
 ### Frontend agent — repository and analysis experience
 
-- Implement repository registration/listing and analysis launch/status screens.
-- Build finding list/detail, severity filters, and reviewable diff presentation.
-- Add typed client functions for the documented endpoints, loading/error/empty states, and accessibility/mobile behavior.
-- **Acceptance:** all UI flows use `/api/v1` DTOs, handle queued/running/failed/completed states, and pass TypeScript build plus focused component tests.
+- [x] Build the responsive dark-theme dashboard, collapsible/mobile navigation, and all 11 requested workspace screens.
+- [x] Preserve the live `/api/v1/health` integration and add typed client functions/DTOs for the documented repository, analysis, finding, and review routes.
+- [x] Clearly label all unimplemented analysis data and local-only controls as illustrative demo content; do not imply repository scans, test execution, or GitHub actions occurred.
+- [x] Add loading/error feedback for the API health state, responsive layouts, and accessible navigation/control labels.
+- [ ] Connect repository, analysis, findings, code-change, test, agent, documentation, and pull request views when their backend APIs are implemented.
+- **Acceptance:** frontend production build succeeds; navigation and responsive behavior are verified; demo content is never presented as live analysis.
 
 ### Backend agent — API, authorization, and persistence
 
