@@ -38,4 +38,26 @@ The backend suite emitted four deprecation warnings from installed FastAPI/Starl
 - GitHub Actions workflow files were added but no hosted workflow run was observed.
 - The application remains a local single-user development tool. Authentication, repository ownership authorization, durable isolated workers, and production-grade operational controls remain release blockers.
 - The local API binds to loopback and applies request/body limits; these safeguards do not replace authentication or production network controls.
+
+## Live application verification follow-up (2026-12-05)
+
+This follow-up records a separate live check and supersedes earlier environment-sensitive observations above.
+
+| Check | Actual result |
+|---|---|
+| Root `.env` Git hygiene | File is present and `git check-ignore` confirms it is ignored. No credential value was printed. |
+| Gemini configuration | A fresh backend Python configuration check found a non-empty Gemini key. The currently serving API reports `providers.gemini=false`; its process did not load the current environment. |
+| Backend restart | Restart was attempted only after confirming the original loopback Uvicorn process. The replacement could not bind because port 8000 remained occupied; the current listener's process is no longer visible to this session for safe termination. The existing API remains responsive. |
+| Frontend/backend connection | Frontend returned HTTP 200 on `127.0.0.1:5173`; the browser rendered live dashboard values from the API on `127.0.0.1:8000`. Both are loopback-bound. |
+| API and agent catalog | Health returned `ok`; the API returned all 8 agent descriptors. |
+| Live dashboard | API/browser showed 1 pre-existing repository, 1 queued analysis, 0 completed/failed analyses, and 0 findings (including 0 bugs and 0 security findings). The queued record was not modified or analyzed because its authorization/provenance is unknown. |
+| Gemini model/live request | A single minimal request was sent using `gemini-2.5-flash`; it failed with a sanitized provider `ClientError`. No response, token metrics, or model availability is claimed. |
+| Target repository scan and workflows | Two authorized public URLs were checked: `anushrij16/DevPilot-AI` and `anushrij16/DevPilot2-AI`. Both reported 0 KB and HTTP 404 from the root contents endpoint; neither was registered or cloned and no static scan was run. The user approved eight live agent runs (512-token context each, backend retries may reach 24 provider attempts total), but no run was launched because no source-bearing repository is available and the serving API reports Gemini unavailable. No repository code was executed, no generated changes were applied, and no pull request was published. |
+
+### Remaining live-verification blockers
+
+- Safely restart the existing backend process so the serving API loads the root `.env`; do not terminate a process that cannot be positively identified.
+- Recheck Gemini configuration and model availability, then retry the minimal live request only after the backend reload issue is resolved.
+- Obtain a non-empty authorized small GitHub repository before registration, cloning, static bug detection, or security scanning; both supplied repositories were empty.
+- Resolve Gemini availability in the serving backend before using the recorded approval for the eight agent runs. Repository chat, proposals, generated tests/documentation, and live approval/rejection workflows remain unverified.
 - Existing persisted local repository data was not deleted or rewritten. Its provenance was not established as part of this verification.

@@ -9,8 +9,9 @@
 - [x] Update the project, security, deployment, user, API, and test documentation.
 - [x] Verify all 11 frontend screens, screen search, API connectivity, and a 390px mobile viewport in the browser.
 - [x] Run the backend suite (33 passed), frontend production build, ESLint, npm audit, and pip-audit; details are recorded in [TEST_REPORT.md](TEST_REPORT.md).
-- [ ] Verify live Gemini/OpenAI calls and real provider failure modes after credentials are configured only in the backend `.env`.
-- [ ] Register and clone a user-approved controlled GitHub repository; none was supplied for this verification.
+- [ ] Resolve the live Gemini integration check: a fresh backend configuration sees a non-empty key, but the serving API reports Gemini unavailable; an attempted safe restart could not bind because port 8000 remained occupied by a process that is no longer visible for safe termination. One minimal `gemini-2.5-flash` request failed with a sanitized provider error; see [TEST_REPORT.md](TEST_REPORT.md).
+- [ ] Register and clone a user-approved controlled GitHub repository; both supplied public repositories were empty (0 KB; contents endpoints returned 404), so a non-empty repository is required.
+- [ ] Run static bug/security scans and verify repository agents, proposals, generated artifacts, dashboards, and review workflows after a non-empty repository is supplied. Eight-agent usage was explicitly approved but remains blocked until Gemini is available through the serving API.
 - [ ] Verify Docker Compose and PostgreSQL on a machine with Docker Desktop/PostgreSQL available.
 - [ ] Resolve production blockers: authentication/authorization, migrations, durable isolated workers, and production-grade operational controls.
 

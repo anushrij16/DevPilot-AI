@@ -21,6 +21,15 @@ DevPilot combines local static scanning with optional server-side AI providers. 
 - Dashboard statistics backed by persisted analysis/finding data.
 - SQLite local persistence; PostgreSQL connection support is configured for Compose but has not been verified in this environment.
 
+## Typical workflow
+
+1. Register a GitHub repository and pin an analysis to a commit.
+2. Clone the selected commit into an isolated local workspace.
+3. Review static AST/Bandit findings and browse source files.
+4. Optionally select an AI agent and bounded repository context.
+5. Review proposed fixes, tests, and documentation; nothing is applied or executed automatically.
+6. Accept or reject a proposal and prepare a local pull-request draft if needed. Publishing is not implemented.
+
 ## Technology stack
 
 | Area | Technologies |
@@ -32,11 +41,42 @@ DevPilot combines local static scanning with optional server-side AI providers. 
 | AI integrations | OpenAI and Google Gemini SDKs |
 | Quality/operations | pytest, ESLint, TypeScript build, GitHub Actions, PowerShell |
 
+## Project structure
+
+```text
+.
+├── backend/
+│   ├── app/                 # FastAPI routes, domain services, and integrations
+│   └── tests/
+├── frontend/
+│   └── src/                 # React application and typed API client
+├── .github/workflows/      # CI checks
+├── ARCHITECTURE.md
+├── API_DOCUMENTATION.md
+├── SECURITY.md
+├── TEST_REPORT.md
+├── compose.yaml
+├── start-dev.ps1
+└── stop-dev.ps1
+```
+
 ## System architecture
 
 The browser calls versioned `/api/v1` FastAPI routes. The API validates repository URLs and inputs, stores metadata and analysis results through SQLAlchemy, clones GitHub sources into isolated analysis workspaces, and runs Python AST/Bandit static analysis. Optional provider calls originate only from the backend. The local API rejects non-loopback clients, applies request-size/rate limits, and does not provide multi-user identity or authorization.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the routes, DTOs, data model, and trust boundaries. The interactive OpenAPI page is at `http://127.0.0.1:8000/docs` while the backend is running.
+
+```mermaid
+flowchart LR
+    Browser[React frontend] -->|/api/v1| API[FastAPI on loopback]
+    API --> DB[(SQLite)]
+    API --> GitHub[GitHub REST API]
+    API --> Workspace[Commit-pinned workspace]
+    Workspace --> Static[AST and Bandit scans]
+    API --> Providers[Optional OpenAI or Gemini]
+    Static --> Results[Persisted findings]
+    Providers --> Proposals[Review-only proposals]
+```
 
 ## AI agent architecture
 
@@ -79,7 +119,7 @@ npm run dev -- --host 127.0.0.1 --port 5173
 
 Copy `.env.example` to `.env` at the project root. Local API development defaults to SQLite at `backend/devpilot.db`; `WORKSPACE_ROOT=workspaces` is relative to the backend working directory. Vite reads only `VITE_`-prefixed values from the root environment file.
 
-For live AI, set `OPENAI_API_KEY` or `GEMINI_API_KEY` in the root `.env` file on the backend host, then choose the provider/model in Settings. Credentials are not sent to or returned by the frontend and must never be supplied in chat. No live AI provider test has been performed because neither key is configured in this environment.
+For live AI, set `OPENAI_API_KEY` or `GEMINI_API_KEY` in the root `.env` file on the backend host, then choose the provider/model in Settings. Credentials are not sent to or returned by the frontend and must never be supplied in chat. The latest local verification attempted a minimal Gemini request, which failed; see [TEST_REPORT.md](TEST_REPORT.md) for the measured result.
 
 `GITHUB_TOKEN` is optional and is used only by the backend GitHub REST integration. Use the minimum repository permissions required and keep it in the ignored `.env` file. No real credentials are included in `.env.example`.
 
@@ -89,7 +129,7 @@ No screenshots were available in the repository at the time Phase 5 verification
 
 ## Testing results
 
-See [TEST_REPORT.md](TEST_REPORT.md) for the exact commands, results, warnings, and unverified checks. Current verification uses a temporary SQLite database and mocked AI/GitHub responses where applicable; it does not claim a live AI call, remote controlled-repository clone, Docker deployment, or PostgreSQL migration test.
+See [TEST_REPORT.md](TEST_REPORT.md) for the exact commands, results, warnings, and unverified checks. Automated tests use a temporary SQLite database and mocked AI/GitHub responses where applicable. A minimal live Gemini request was attempted but did not succeed; no successful live AI call, remote repository clone, Docker deployment, or PostgreSQL migration test is claimed.
 
 ## Security considerations
 
@@ -108,8 +148,8 @@ See [SECURITY.md](SECURITY.md) for the threat model and release blockers.
 - No Alembic migrations; PostgreSQL connectivity and schema migration are not verified.
 - In-process FastAPI background tasks are not durable and are not suitable for production-scale workloads.
 - AI output, test artifacts, and pull-request drafts are local proposals only; no code execution, patch application, or remote PR publishing exists.
-- Live AI behavior and provider failure modes have not been verified with real credentials.
-- This environment does not have Docker, and no external test repository was provided for a live GitHub registration/clone.
+- A minimal Gemini live request was attempted but failed; successful live AI behavior remains unverified.
+- Docker is unavailable in this environment. The two public repositories supplied for live checks were empty, so no repository registration or clone was completed.
 
 ## Future scope
 
