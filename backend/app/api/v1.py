@@ -307,22 +307,13 @@ def request_code_change(finding_id: uuid.UUID, db: Session = Depends(get_db)) ->
     existing = db.query(CodeChange).filter(CodeChange.finding_id == finding_id).first()
     if existing:
         return CodeChangeRead.model_validate(existing)
-    patch = (
-        f"# DevPilot proposed review required\n"
-        f"# Finding: {finding.title}\n"
-        f"# Location: {finding.file_path or 'repository'}:{finding.line_start or 0}\n"
-        f"# No patch was applied automatically.\n"
+    raise HTTPException(
+        status_code=409,
+        detail=(
+            "No AI-generated proposal exists for this finding. "
+            "Use the Code Fixing Agent through POST /api/v1/repositories/{repository_id}/agent-runs."
+        ),
     )
-    change = CodeChange(
-        id=uuid.uuid4(),
-        finding_id=finding_id,
-        patch=patch,
-        status=ChangeStatus.PROPOSED,
-    )
-    db.add(change)
-    db.commit()
-    db.refresh(change)
-    return CodeChangeRead.model_validate(change)
 
 
 @router.post("/changes/{change_id}/review", response_model=CodeChangeRead, tags=["changes"])

@@ -27,6 +27,22 @@
 - [ ] Add authentication/authorization and multi-user repository ownership enforcement.
 - [ ] Add isolated resource-limited worker infrastructure and test/build execution.
 
+## Phase 4 — Agentic AI integration (implemented and verified)
+
+- [x] Add backend-only OpenAI and Gemini SDK providers with environment-driven keys, selectable models, timeout handling, bounded retries, structured JSON validation, and actionable errors.
+- [x] Add the eight specialized agents: repository understanding, bug detection, code fixing, security analysis, test generation, code optimization, documentation, and repository chat.
+- [x] Persist provider/model selection, agent-run lifecycle, structured output, proposed changes, test artifacts, token usage, durations, and errors in SQLite.
+- [x] Add repository context selection, conservative token-budget truncation, secret redaction, and static AST/Bandit findings in agent context.
+- [x] Treat repository content as untrusted data; restrict requests to loopback; never execute generated code, apply changes, or publish pull requests automatically.
+- [x] Connect repository, analysis, explorer, findings, fix review, generated tests/docs, agent chat, provider settings, and local PR-draft flows to backend APIs; remove illustrative mock results from implemented screens.
+- [x] Add explicit local human approval for code proposals and PR drafts; remote PR publishing remains unavailable.
+- [x] Update `.env.example`, `README.md`, and `ARCHITECTURE.md` with provider setup and safety boundaries.
+- [x] Add mocked-provider tests for structured findings, context redaction, test artifact persistence, proposal review, local PR approval, missing credentials, and loopback restriction.
+- [x] Run frontend production build, ESLint, and backend tests in an isolated verification environment (13 backend tests passed).
+- [x] Confirm no live-provider requests were attempted because no provider credentials are configured.
+- [ ] Verify live provider calls after valid credentials are intentionally configured; no live integration is claimed in this environment.
+- [ ] Add Alembic migrations, authentication/authorization, durable isolated workers, and actual GitHub PR publishing before production use.
+
 ## Parallel implementation streams
 
 These are separate bounded work streams for frontend, backend, AI integration, and testing agents. They may start in parallel using the stable contract in `ARCHITECTURE.md`; coordinate contract changes rather than duplicating DTO definitions.
@@ -37,7 +53,7 @@ These are separate bounded work streams for frontend, backend, AI integration, a
 - [x] Preserve the live `/api/v1/health` integration and add typed client functions/DTOs for the documented repository, analysis, finding, and review routes.
 - [x] Clearly label all unimplemented analysis data and local-only controls as illustrative demo content; do not imply repository scans, test execution, or GitHub actions occurred.
 - [x] Add loading/error feedback for the API health state, responsive layouts, and accessible navigation/control labels.
-- [ ] Connect repository, analysis, findings, code-change, test, agent, documentation, and pull request views when their backend APIs are implemented.
+- [x] Connect repository, analysis, findings, code-change, test, agent, documentation, provider settings, and local pull-request draft views to backend APIs.
 - **Acceptance:** frontend production build succeeds; navigation and responsive behavior are verified; demo content is never presented as live analysis.
 
 ### Backend agent — API, authorization, and persistence
@@ -52,9 +68,9 @@ These are separate bounded work streams for frontend, backend, AI integration, a
 
 ### AI integration agent — safe analysis and generation adapters
 
-- Implement server-side GitHub and OpenAI adapters with environment-driven configuration, timeouts, retries, rate-limit handling, and sanitized structured logs.
-- Define bounded prompts/output schemas for findings, proposed patches, tests, and documentation; treat all repository/model content as untrusted.
-- Persist AI proposals as unapplied `CodeChange`/`TestArtifact` records; do not run repository code in the API or apply a patch automatically.
+- [x] Implement server-side OpenAI and Gemini adapters with environment-driven configuration, timeouts, retries, and sanitized error logs.
+- [x] Define bounded prompts/output schemas for findings, proposed patches, tests, and documentation; treat all repository/model content as untrusted.
+- [x] Persist AI proposals as unapplied `CodeChange`/`TestArtifact` records; do not run repository code in the API or apply a patch automatically.
 - **Acceptance:** adapter contract tests cover success, invalid model output, provider errors, and missing configuration without requiring live secrets.
 
 ### Testing agent — quality and security guardrails
@@ -62,6 +78,7 @@ These are separate bounded work streams for frontend, backend, AI integration, a
 - [x] Add contract tests for API request/response shapes and URL validation.
 - [x] Add integration tests for repository registration, analysis lifecycle, findings, and change review.
 - [x] Add malicious path and AST analysis fixtures.
+- [x] Add mocked AI provider, secret redaction, structured output, proposal review, and local approval coverage.
 - [ ] Add PostgreSQL migration and authorization boundary tests.
 - [ ] Establish CI checks for type/build/lint, migration checks, and dependency/security scanning.
 - **Acceptance:** checks run without real provider credentials, report failures explicitly, and include regression cases for the documented trust boundaries.

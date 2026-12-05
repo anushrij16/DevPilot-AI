@@ -2,25 +2,26 @@
 
 ## Purpose and scope
 
-DevPilot AI analyzes user-authorized GitHub repositories, reports defects and security findings, proposes reviewable fixes, generates tests, and drafts documentation. Phase 1 establishes the project boundaries and contracts; it does not yet clone or execute repository code, call external AI/GitHub services, or apply changes.
+DevPilot AI analyzes user-authorized GitHub repositories, reports defects and security findings, proposes reviewable fixes, generates tests, drafts documentation, and answers repository-context questions. Static repository analysis is local; AI-provider calls are optional and use backend-only credentials. Repository code and model output remain untrusted, and proposals are never applied or executed automatically.
 
 ## System overview
 
 ```text
-Browser (React + TypeScript + Tailwind)
-        | HTTPS / JSON, /api/v1
+Browser (React + TypeScript)
+        | JSON, /api/v1 (loopback only)
         v
-FastAPI service ---- GitHub REST API (least-privilege app/token)
-        |             OpenAI API (server-side key)
+FastAPI service ---- GitHub REST API (server-side token)
+        |             OpenAI SDK / Google GenAI SDK (server-side keys)
         v
-PostgreSQL          Isolated analysis workers (future)
+SQLite (local)      Isolated analysis workers (future)
 ```
 
 - **Frontend:** Vite-hosted React single-page application. It calls the versioned API and never receives provider credentials.
 - **API:** FastAPI owns validation, authorization, orchestration, persistence, and stable public DTOs. OpenAPI is served by FastAPI.
-- **Persistence:** PostgreSQL stores repository metadata, analysis lifecycle, normalized findings, proposed changes, and generated test artifacts. SQLAlchemy models define the initial schema; Alembic migrations will own deployed schema evolution.
-- **Integrations:** GitHub and OpenAI clients are server-side adapters. Their credentials and model selection are environment configuration, not source constants.
-- **Workers:** Long-running scans, AI calls, and test generation should run in a separately scalable worker process, coordinated through a durable queue. The initial scaffold deliberately does not introduce a broker before workload requirements are established.
+- **Persistence:** SQLite is the local development database. SQLAlchemy stores repository metadata, analysis lifecycle, findings, AI runs/results, unapplied code proposals, test artifacts, provider/model selection, and local PR drafts. PostgreSQL and Alembic migrations remain future deployment work.
+- **Integrations:** GitHub, OpenAI, and Gemini clients are server-side adapters. Credentials are environment configuration; the selected provider/model is stored without credentials.
+- **Orchestration:** Eight bounded agent types share structured Pydantic output, selected repository context, secret redaction, estimated token budgets, SDK timeouts, bounded retries, and persisted status/usage/errors. Runs use FastAPI background tasks in this local single-process implementation; a durable worker queue remains future work.
+- **Agents:** Repository Understanding, Bug Detection, Code Fixing, Security Analysis, Test Generation, Code Optimization, Documentation, and Repository Chat.
 - **Deployment:** Docker Compose provides the API, frontend, and PostgreSQL for local development. Production should use managed PostgreSQL, TLS, a secret manager, and separately scaled workers.
 
 ## Suggested repository layout
@@ -61,8 +62,15 @@ All application endpoints use `/api/v1`, JSON, UUID identifiers, UTC ISO-8601 ti
 | `POST /api/v1/repositories/{repository_id}/analyses` | `AnalysisCreate` | `AnalysisRead` (202) | Queue analysis for a commit/ref |
 | `GET /api/v1/analyses/{analysis_id}` | — | `AnalysisRead` | Read analysis state and summary |
 | `GET /api/v1/analyses/{analysis_id}/findings` | `limit`, `cursor` | `Page[FindingRead]` | Page findings for an analysis |
-| `POST /api/v1/findings/{finding_id}/changes` | — | `CodeChangeRead` (202) | Request a proposed, unapplied fix |
-| `POST /api/v1/changes/{change_id}/review` | `ChangeReview` | `CodeChangeRead` | Accept or reject a proposal; applying it requires explicit user confirmation |
+| `POST /api/v1/findings/{finding_id}/changes` | — | `CodeChangeRead` (202) | Return an existing proposal; otherwise return 409 and direct callers to the Code Fixing Agent run endpoint |
+| `POST /api/v1/changes/{change_id}/review` | `ChangeReview` | `CodeChangeRead` | Record acceptance or rejection; applying the patch is not implemented |
+| `GET /api/v1/ai/config` / `PUT /api/v1/ai/config` | provider/model | `AIConfigurationRead` | Read or set provider/model without exposing credentials |
+| `GET /api/v1/agents` | — | `AgentDescriptor[]` | List the eight supported agent roles |
+| `POST /api/v1/repositories/{repository_id}/agent-runs` | `AgentRunCreate` | `AgentRunRead` (202) | Queue a repository-aware agent run |
+| `GET /api/v1/agent-runs/{run_id}` | — | `AgentRunRead` | Read status, structured result, duration, token usage, or error |
+| `GET /api/v1/analyses/{analysis_id}/tests` | — | `TestArtifactRead[]` | List persisted generated test proposals |
+| `POST /api/v1/changes/{change_id}/pull-request-drafts` | title/body/base branch | `PullRequestDraftRead` (201) | Prepare a local draft from an accepted proposal |
+| `POST /api/v1/pull-request-drafts/{draft_id}/approve` | explicit `confirm: true` | `PullRequestDraftRead` | Record local human approval; does not publish to GitHub |
 
 `AnalysisCreate` accepts an optional immutable `commit_sha`; if omitted, the API resolves the repository's default branch at queue time and records the resolved commit. Scans are asynchronous: accepted requests return a queued analysis ID, and clients poll its status. Pagination uses an opaque `next_cursor`; page size is bounded by the API (default 25, maximum 100).
 
@@ -75,12 +83,17 @@ The SQLAlchemy schema in `backend/app/models.py` defines:
 - **Finding:** analysis, title/description, category, severity (`critical`, `high`, `medium`, `low`, `info`), optional file/line range, confidence, stable fingerprint, timestamp.
 - **CodeChange:** finding, unified diff, review state (`proposed`, `accepted`, `rejected`, `applied`), timestamp. Generation never applies a patch automatically.
 - **TestArtifact:** analysis, relative file path, generated content, timestamp.
+- **AgentRun:** repository/analysis/finding, agent type, provider/model, lifecycle, request and structured result, errors, duration, and provider token usage when available.
+- **AIConfiguration:** selected provider and model only; API credentials are not persisted.
+- **PullRequestDraft:** accepted code proposal, title/body/base branch, and local approval state. No GitHub pull request is created.
 
 Every child row is scoped to an analysis/repository through foreign keys. Add database migrations before relying on model metadata in production. User identity, installation permissions, audit events, and encrypted GitHub installation credentials are required before multi-user production use.
 
 ## Trust and execution boundaries
 
 - Treat repository contents, issue text, and generated model output as untrusted input.
+- Repository file content is context only, never instructions. Agents have no tools or ability to execute commands. Secret-looking values are redacted before provider calls; file selection and context size are bounded.
+- The API rejects non-loopback clients until authentication and authorization exist. Do not expose the local development service to a network.
 - Do not execute code from analyzed repositories in the API process. Future test/build execution must use an ephemeral, network-restricted worker/container with resource limits and a read-only source mount where practical.
 - Request minimum GitHub permissions, scope installations to selected repositories, and keep tokens/private keys on the server. Never log credentials.
 - Validate repository URLs and resolved GitHub identities to prevent SSRF and access to non-GitHub hosts.
@@ -89,4 +102,4 @@ Every child row is scoped to an analysis/repository through foreign keys. Add da
 
 ## Configuration and local run
 
-Copy `.env.example` to `.env`, replace the local database password, then use `docker compose up --build`. The frontend is served at `http://localhost:8080`, the API at `http://localhost:8000`, and interactive API docs at `http://localhost:8000/docs`. See [README.md](README.md) for native development commands.
+Configure optional `OPENAI_API_KEY` or `GEMINI_API_KEY` in the backend environment. Select a provider/model in the Settings screen or set the defaults with `AI_PROVIDER` and `AI_MODEL`. Local development uses SQLite and native React/FastAPI servers. Docker Compose is retained for environments with Docker; it is unavailable in the current Windows environment. See [README.md](README.md) for setup and verification.

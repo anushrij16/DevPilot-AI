@@ -1,17 +1,28 @@
 import type {
+  AIConfiguration,
+  AIProviderName,
+  AgentDescriptor,
+  AgentRunCreate,
+  AgentRunRead,
   AnalysisCreate,
   AnalysisRead,
   ChangeReview,
   CodeChangeRead,
+  DashboardStats,
+  FilePreview,
+  FileTreeNode,
   FindingRead,
   HealthResponse,
   Page,
+  PullRequestDraftRead,
   RepositoryCreate,
   RepositoryRead,
+  TestArtifactRead,
 } from '../types/api'
 
 const apiBaseUrl = (
-  import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1'
+  import.meta.env.VITE_API_BASE_URL
+    ?? `${window.location.protocol}//${window.location.hostname}:8000/api/v1`
 ).replace(/\/+$/, '')
 
 async function request<T>(
@@ -32,22 +43,34 @@ async function request<T>(
       if (
         typeof body === 'object' &&
         body !== null &&
-        'detail' in body &&
-        typeof body.detail === 'string'
+        'detail' in body
       ) {
-        detail = body.detail
+        const value = body.detail
+        detail = typeof value === 'string' ? value : JSON.stringify(value)
       }
     } catch (error: unknown) {
       if (!(error instanceof SyntaxError)) throw error
     }
     throw new Error(detail)
   }
-  const body: unknown = await response.json()
-  return body as T
+  if (response.status === 204) return undefined as T
+  return (await response.json()) as T
+}
+
+function queryString(values: Record<string, string | undefined>): string {
+  const query = new URLSearchParams()
+  Object.entries(values).forEach(([key, value]) => {
+    if (value) query.set(key, value)
+  })
+  return query.size ? `?${query.toString()}` : ''
 }
 
 export function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
   return request<HealthResponse>('/health', { signal })
+}
+
+export function getDashboardStats(signal?: AbortSignal): Promise<DashboardStats> {
+  return request<DashboardStats>('/dashboard/stats', { signal })
 }
 
 export function createRepository(
@@ -61,16 +84,22 @@ export function createRepository(
   })
 }
 
+export function deleteRepository(repositoryId: string): Promise<void> {
+  return request<void>(`/repositories/${encodeURIComponent(repositoryId)}`, {
+    method: 'DELETE',
+  })
+}
+
 export function getRepositories(
   options: { limit?: number; cursor?: string; signal?: AbortSignal } = {},
 ): Promise<Page<RepositoryRead>> {
-  const query = new URLSearchParams()
-  if (options.limit !== undefined) query.set('limit', String(options.limit))
-  if (options.cursor) query.set('cursor', options.cursor)
-  const suffix = query.size > 0 ? `?${query.toString()}` : ''
-  return request<Page<RepositoryRead>>(`/repositories${suffix}`, {
-    signal: options.signal,
-  })
+  return request<Page<RepositoryRead>>(
+    `/repositories${queryString({
+      limit: options.limit === undefined ? undefined : String(options.limit),
+      cursor: options.cursor,
+    })}`,
+    { signal: options.signal },
+  )
 }
 
 export function createAnalysis(
@@ -81,6 +110,16 @@ export function createAnalysis(
   return request<AnalysisRead>(
     `/repositories/${encodeURIComponent(repositoryId)}/analyses`,
     { method: 'POST', body: JSON.stringify(input), signal },
+  )
+}
+
+export function getRepositoryAnalyses(
+  repositoryId: string,
+  signal?: AbortSignal,
+): Promise<Page<AnalysisRead>> {
+  return request<Page<AnalysisRead>>(
+    `/repositories/${encodeURIComponent(repositoryId)}/analyses`,
+    { signal },
   )
 }
 
@@ -97,13 +136,85 @@ export function getFindings(
   analysisId: string,
   options: { limit?: number; cursor?: string; signal?: AbortSignal } = {},
 ): Promise<Page<FindingRead>> {
-  const query = new URLSearchParams()
-  if (options.limit !== undefined) query.set('limit', String(options.limit))
-  if (options.cursor) query.set('cursor', options.cursor)
-  const suffix = query.size > 0 ? `?${query.toString()}` : ''
   return request<Page<FindingRead>>(
-    `/analyses/${encodeURIComponent(analysisId)}/findings${suffix}`,
+    `/analyses/${encodeURIComponent(analysisId)}/findings${queryString({
+      limit: options.limit === undefined ? undefined : String(options.limit),
+      cursor: options.cursor,
+    })}`,
     { signal: options.signal },
+  )
+}
+
+export function getRepositoryTree(
+  repositoryId: string,
+  signal?: AbortSignal,
+): Promise<FileTreeNode[]> {
+  return request<FileTreeNode[]>(
+    `/repositories/${encodeURIComponent(repositoryId)}/tree`,
+    { signal },
+  )
+}
+
+export function getRepositoryFile(
+  repositoryId: string,
+  path: string,
+  signal?: AbortSignal,
+): Promise<FilePreview> {
+  return request<FilePreview>(
+    `/repositories/${encodeURIComponent(repositoryId)}/file${queryString({ path })}`,
+    { signal },
+  )
+}
+
+export function getAIConfiguration(signal?: AbortSignal): Promise<AIConfiguration> {
+  return request<AIConfiguration>('/ai/config', { signal })
+}
+
+export function updateAIConfiguration(
+  provider: AIProviderName,
+  model: string,
+): Promise<AIConfiguration> {
+  return request<AIConfiguration>('/ai/config', {
+    method: 'PUT',
+    body: JSON.stringify({ provider, model }),
+  })
+}
+
+export function getAgents(signal?: AbortSignal): Promise<AgentDescriptor[]> {
+  return request<AgentDescriptor[]>('/agents', { signal })
+}
+
+export function createAgentRun(
+  repositoryId: string,
+  input: AgentRunCreate,
+): Promise<AgentRunRead> {
+  return request<AgentRunRead>(
+    `/repositories/${encodeURIComponent(repositoryId)}/agent-runs`,
+    { method: 'POST', body: JSON.stringify(input) },
+  )
+}
+
+export function getAgentRun(runId: string): Promise<AgentRunRead> {
+  return request<AgentRunRead>(`/agent-runs/${encodeURIComponent(runId)}`)
+}
+
+export function getRepositoryAgentRuns(
+  repositoryId: string,
+  signal?: AbortSignal,
+): Promise<Page<AgentRunRead>> {
+  return request<Page<AgentRunRead>>(
+    `/repositories/${encodeURIComponent(repositoryId)}/agent-runs`,
+    { signal },
+  )
+}
+
+export function getTestArtifacts(
+  analysisId: string,
+  signal?: AbortSignal,
+): Promise<TestArtifactRead[]> {
+  return request<TestArtifactRead[]>(
+    `/analyses/${encodeURIComponent(analysisId)}/tests`,
+    { signal },
   )
 }
 
@@ -120,10 +231,48 @@ export function requestCodeChange(
 export function reviewCodeChange(
   changeId: string,
   review: ChangeReview,
-  signal?: AbortSignal,
 ): Promise<CodeChangeRead> {
   return request<CodeChangeRead>(
     `/changes/${encodeURIComponent(changeId)}/review`,
-    { method: 'POST', body: JSON.stringify(review), signal },
+    { method: 'POST', body: JSON.stringify(review) },
+  )
+}
+
+export function getRepositoryChanges(
+  repositoryId: string,
+  signal?: AbortSignal,
+): Promise<Page<CodeChangeRead>> {
+  return request<Page<CodeChangeRead>>(
+    `/repositories/${encodeURIComponent(repositoryId)}/changes`,
+    { signal },
+  )
+}
+
+export function getPullRequestDrafts(
+  repositoryId: string,
+  signal?: AbortSignal,
+): Promise<PullRequestDraftRead[]> {
+  return request<PullRequestDraftRead[]>(
+    `/repositories/${encodeURIComponent(repositoryId)}/pull-request-drafts`,
+    { signal },
+  )
+}
+
+export function createPullRequestDraft(
+  changeId: string,
+  input: { title: string; body: string; base_branch: string },
+): Promise<PullRequestDraftRead> {
+  return request<PullRequestDraftRead>(
+    `/changes/${encodeURIComponent(changeId)}/pull-request-drafts`,
+    { method: 'POST', body: JSON.stringify(input) },
+  )
+}
+
+export function approvePullRequestDraft(
+  draftId: string,
+): Promise<PullRequestDraftRead> {
+  return request<PullRequestDraftRead>(
+    `/pull-request-drafts/${encodeURIComponent(draftId)}/approve`,
+    { method: 'POST', body: JSON.stringify({ confirm: true }) },
   )
 }

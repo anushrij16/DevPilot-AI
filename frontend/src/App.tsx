@@ -106,9 +106,6 @@ function App() {
       >
         <Icon name={item.icon} size={18} />
         {!collapsed && <span>{item.label}</span>}
-        {!collapsed && item.id === 'pull-requests' && (
-          <span className="nav-count">2</span>
-        )}
       </button>
     ))
 
@@ -153,14 +150,13 @@ function App() {
         </div>
 
         {!collapsed && (
-          <button className="workspace-switcher" type="button">
-            <span className="workspace-avatar">A</span>
+          <div className="workspace-switcher">
+            <span className="workspace-avatar">L</span>
             <span className="workspace-copy">
-              <strong>Acme Engineering</strong>
-              <small>Personal workspace</small>
+              <strong>Local workspace</strong>
+              <small>Single-user development</small>
             </span>
-            <Icon name="chevrons-up-down" size={15} />
-          </button>
+          </div>
         )}
 
         <nav aria-label="Main navigation" className="side-navigation">
@@ -204,12 +200,12 @@ function App() {
             {!collapsed && <span>Settings</span>}
           </button>
           <button className="profile-button" type="button">
-            <span className="profile-avatar">JD</span>
+            <span className="profile-avatar">LD</span>
             {!collapsed && (
               <>
                 <span className="profile-copy">
-                  <strong>Jordan Davis</strong>
-                  <small>Free plan</small>
+                  <strong>Local developer</strong>
+                  <small>Unauthenticated local mode</small>
                 </span>
                 <Icon name="more" size={17} />
               </>
@@ -234,9 +230,9 @@ function App() {
             <strong>{pageTitles[page]}</strong>
           </div>
           <div className="topbar-actions">
-            <span className="demo-indicator">
-              <span /> Demo workspace
-            </span>
+              <span className="demo-indicator">
+                <span /> Local only
+              </span>
             <button aria-label="Search" className="search-trigger" type="button">
               <Icon name="search" size={16} />
               <span>Search</span>
@@ -259,7 +255,7 @@ function App() {
           </div>
           <footer className="page-footer">
             <span>DevPilot AI <span className="footer-separator">/</span> Human-reviewed by design</span>
-            <span>Data shown in demo workspace is illustrative only</span>
+            <span>AI proposals are never applied or executed automatically</span>
           </footer>
         </div>
       </main>

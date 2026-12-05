@@ -1,4 +1,4 @@
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,10 +14,14 @@ def clean_database() -> None:
     init_db()
     db = SessionLocal()
     try:
+        db.query(models.PullRequestDraft).delete()
+        db.query(models.AgentRun).delete()
         db.query(models.CodeChange).delete()
+        db.query(models.TestArtifact).delete()
         db.query(models.Finding).delete()
         db.query(models.Analysis).delete()
         db.query(models.Repository).delete()
+        db.query(models.AIConfiguration).delete()
         db.commit()
     finally:
         db.close()
@@ -109,11 +113,25 @@ def test_analysis_findings_and_change_review(
 
     finding_id = findings.json()["items"][0]["id"]
     change = client.post(f"/api/v1/findings/{finding_id}/changes")
-    assert change.status_code == 202
-    assert change.json()["status"] == "proposed"
+    assert change.status_code == 409
+    assert "Code Fixing Agent" in change.json()["detail"]
+    db = SessionLocal()
+    try:
+        proposed = models.CodeChange(
+            id=uuid4(),
+            finding_id=UUID(finding_id),
+            patch="--- a/unsafe.py\n+++ b/unsafe.py\n",
+            status=models.ChangeStatus.PROPOSED,
+        )
+        db.add(proposed)
+        db.commit()
+        db.refresh(proposed)
+        change_id = str(proposed.id)
+    finally:
+        db.close()
 
     review = client.post(
-        f"/api/v1/changes/{change.json()['id']}/review",
+        f"/api/v1/changes/{change_id}/review",
         json={"decision": "accepted"},
     )
     assert review.status_code == 200
