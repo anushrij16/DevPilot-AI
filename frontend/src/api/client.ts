@@ -8,6 +8,7 @@ import type {
   AnalysisRead,
   ChangeReview,
   CodeChangeRead,
+  DashboardOverview,
   DashboardStats,
   FilePreview,
   FileTreeNode,
@@ -71,6 +72,10 @@ export function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
 
 export function getDashboardStats(signal?: AbortSignal): Promise<DashboardStats> {
   return request<DashboardStats>('/dashboard/stats', { signal })
+}
+
+export function getDashboardOverview(signal?: AbortSignal): Promise<DashboardOverview> {
+  return request<DashboardOverview>('/dashboard/overview', { signal })
 }
 
 export function createRepository(

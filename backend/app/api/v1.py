@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
-from sqlalchemy import func
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -15,6 +15,7 @@ from app.integrations.github import GitHubAPIError, get_repository, resolve_comm
 from app.models import (
     Analysis,
     AnalysisStatus,
+    AgentRun,
     ChangeStatus,
     CodeChange,
     Finding,
@@ -26,11 +27,13 @@ from app.schemas import (
     AnalysisRead,
     ChangeReview,
     CodeChangeRead,
+    DashboardOverview,
     DashboardStats,
     FilePreview,
     FindingRead,
     HealthResponse,
     Page,
+    AgentRunRead,
     RepositoryCreate,
     RepositoryRead,
 )
@@ -87,6 +90,13 @@ def create_repository(payload: RepositoryCreate, db: Session = Depends(get_db)) 
     default_branch = metadata.get("default_branch")
     if not isinstance(full_name, str) or not isinstance(default_branch, str):
         raise HTTPException(status_code=502, detail="GitHub returned incomplete repository metadata")
+    returned_owner, separator, returned_name = full_name.partition("/")
+    if (
+        not separator
+        or returned_owner.lower() != owner.lower()
+        or returned_name.lower() != name.removesuffix(".git").lower()
+    ):
+        raise HTTPException(status_code=502, detail="GitHub returned metadata for a different repository")
 
     existing = db.query(Repository).filter(Repository.full_name == full_name).first()
     if existing:
@@ -142,9 +152,11 @@ def delete_repository(repository_id: uuid.UUID, db: Session = Depends(get_db)) -
     db.delete(repository)
     db.commit()
     try:
-        shutil.rmtree(repository_workspace(repository_id), ignore_errors=True)
-    except WorkspaceError:
-        pass
+        shutil.rmtree(repository_workspace(repository_id))
+    except FileNotFoundError:
+        return
+    except OSError:
+        logger.exception("Could not remove workspace for deleted repository %s", repository_id)
 
 
 def run_repository_analysis(
@@ -214,6 +226,15 @@ def run_repository_analysis(
             analysis.completed_at = datetime.now(timezone.utc)
             db.commit()
         logger.warning("Analysis %s failed: %s", analysis_id, exc)
+    except Exception as exc:
+        db.rollback()
+        analysis = db.get(Analysis, analysis_id)
+        if analysis:
+            analysis.status = AnalysisStatus.FAILED
+            analysis.summary = f"Analysis failed ({type(exc).__name__})"
+            analysis.completed_at = datetime.now(timezone.utc)
+            db.commit()
+        logger.exception("Analysis %s failed unexpectedly", analysis_id)
     finally:
         db.close()
 
@@ -238,6 +259,16 @@ def create_analysis(
     repository = db.get(Repository, repository_id)
     if not repository:
         raise HTTPException(status_code=404, detail="Repository not found")
+    active_analysis = (
+        db.query(Analysis)
+        .filter(
+            Analysis.repository_id == repository_id,
+            Analysis.status.in_([AnalysisStatus.QUEUED, AnalysisStatus.RUNNING]),
+        )
+        .first()
+    )
+    if active_analysis:
+        raise HTTPException(status_code=409, detail="A repository analysis is already queued or running")
     analysis = Analysis(
         id=uuid.uuid4(),
         repository_id=repository_id,
@@ -335,35 +366,93 @@ def review_code_change(
 
 @router.get("/dashboard/stats", response_model=DashboardStats, tags=["dashboard"])
 def dashboard_stats(db: Session = Depends(get_db)) -> DashboardStats:
-    repository_count = db.query(func.count(Repository.id)).scalar() or 0
-    analysis_count = db.query(func.count(Analysis.id)).scalar() or 0
-    completed_count = (
-        db.query(func.count(Analysis.id)).filter(Analysis.status == AnalysisStatus.COMPLETED).scalar() or 0
+    statement = select(
+        select(func.count(Repository.id)).scalar_subquery().label("repositories"),
+        select(func.count(Analysis.id)).scalar_subquery().label("analyses"),
+        select(func.count(Analysis.id))
+        .where(Analysis.status == AnalysisStatus.COMPLETED)
+        .scalar_subquery()
+        .label("completed_analyses"),
+        select(func.count(Analysis.id))
+        .where(Analysis.status == AnalysisStatus.FAILED)
+        .scalar_subquery()
+        .label("failed_analyses"),
+        select(func.count(Finding.id)).scalar_subquery().label("findings"),
+        select(func.count(Finding.id))
+        .where(Finding.category == "bug")
+        .scalar_subquery()
+        .label("bugs"),
+        select(func.count(Finding.id))
+        .where(Finding.category == "security")
+        .scalar_subquery()
+        .label("security_findings"),
+        select(func.count(Finding.id))
+        .where(Finding.severity == Severity.CRITICAL)
+        .scalar_subquery()
+        .label("critical_findings"),
+        select(func.count(Finding.id))
+        .where(Finding.severity == Severity.HIGH)
+        .scalar_subquery()
+        .label("high_findings"),
     )
-    failed_count = (
-        db.query(func.count(Analysis.id)).filter(Analysis.status == AnalysisStatus.FAILED).scalar() or 0
-    )
-    finding_count = db.query(func.count(Finding.id)).scalar() or 0
-    bug_count = db.query(func.count(Finding.id)).filter(Finding.category == "bug").scalar() or 0
-    security_count = (
-        db.query(func.count(Finding.id)).filter(Finding.category == "security").scalar() or 0
-    )
-    critical_count = (
-        db.query(func.count(Finding.id)).filter(Finding.severity == Severity.CRITICAL).scalar() or 0
-    )
-    high_count = (
-        db.query(func.count(Finding.id)).filter(Finding.severity == Severity.HIGH).scalar() or 0
-    )
+    counts = db.execute(statement).one()._mapping
     return DashboardStats(
-        repositories=repository_count,
-        analyses=analysis_count,
-        completed_analyses=completed_count,
-        failed_analyses=failed_count,
-        findings=finding_count,
-        bugs=bug_count,
-        security_findings=security_count,
-        critical_findings=critical_count,
-        high_findings=high_count,
+        **counts,
+    )
+
+
+@router.get("/dashboard/overview", response_model=DashboardOverview, tags=["dashboard"])
+def dashboard_overview(db: Session = Depends(get_db)) -> DashboardOverview:
+    repositories = (
+        db.query(Repository)
+        .order_by(Repository.created_at.desc(), Repository.id.desc())
+        .limit(25)
+        .all()
+    )
+    repository_ids = [repository.id for repository in repositories]
+    latest_analyses: dict[uuid.UUID, Analysis] = {}
+    if repository_ids:
+        ranked_analyses = (
+            db.query(
+                Analysis.id.label("analysis_id"),
+                func.row_number()
+                .over(
+                    partition_by=Analysis.repository_id,
+                    order_by=(Analysis.created_at.desc(), Analysis.id.desc()),
+                )
+                .label("row_number"),
+            )
+            .filter(Analysis.repository_id.in_(repository_ids))
+            .subquery()
+        )
+        for analysis in (
+            db.query(Analysis)
+            .join(ranked_analyses, ranked_analyses.c.analysis_id == Analysis.id)
+            .filter(ranked_analyses.c.row_number == 1)
+            .all()
+        ):
+            latest_analyses[analysis.repository_id] = analysis
+
+    recent_runs = (
+        db.query(AgentRun)
+        .order_by(AgentRun.created_at.desc(), AgentRun.id.desc())
+        .limit(5)
+        .all()
+    )
+    return DashboardOverview(
+        stats=dashboard_stats(db),
+        repositories=[
+            {
+                "repository": RepositoryRead.model_validate(repository),
+                "latest_analysis": (
+                    AnalysisRead.model_validate(latest_analyses[repository.id])
+                    if repository.id in latest_analyses
+                    else None
+                ),
+            }
+            for repository in repositories
+        ],
+        recent_agent_runs=[AgentRunRead.model_validate(run) for run in recent_runs],
     )
 
 

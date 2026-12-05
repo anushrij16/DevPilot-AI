@@ -11,10 +11,10 @@ from app.models import Base
 def _database_url() -> str:
     settings = get_settings()
     if settings.database_url:
-        if settings.database_url.startswith(("postgresql", "postgres://")):
-            return "sqlite+pysqlite:///" + str(
-                (Path(__file__).resolve().parent.parent / "devpilot.db").resolve()
-            )
+        if settings.database_url.startswith("postgres://"):
+            return "postgresql+psycopg://" + settings.database_url[len("postgres://"):]
+        if settings.database_url.startswith("postgresql://"):
+            return "postgresql+psycopg://" + settings.database_url[len("postgresql://"):]
         return settings.database_url
     return "sqlite+pysqlite:///" + str(
         (Path(__file__).resolve().parent.parent / "devpilot.db").resolve()

@@ -107,7 +107,18 @@ def analyze_python_ast(workspace: Path) -> list[dict]:
 def run_bandit(workspace: Path) -> list[dict]:
     try:
         result = subprocess.run(
-            [sys.executable, "-m", "bandit", "-f", "json", "-r", str(workspace), "-q"],
+            [
+                sys.executable,
+                "-m",
+                "bandit",
+                "-f",
+                "json",
+                "-r",
+                str(workspace),
+                "-x",
+                ".git,node_modules,vendor,.venv,venv,dist,build,__pycache__",
+                "-q",
+            ],
             check=False,
             capture_output=True,
             text=True,

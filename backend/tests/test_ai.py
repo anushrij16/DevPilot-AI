@@ -7,12 +7,53 @@ from fastapi.testclient import TestClient
 from app import models
 from app.core.config import get_settings
 from app.db import SessionLocal, init_db
-from app.integrations.ai import ProviderResponse, generate_with_retries
+from app.integrations.ai import AIProviderError, OpenAIProvider, ProviderResponse, generate_with_retries
 from app.main import app
 from app.schemas import AIOutput, AIProviderName, AgentType, GeneratedTest
 import app.api.ai as ai_api
 import app.api.v1 as v1
 import app.services.agents as agents
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        TimeoutError("simulated provider timeout"),
+        RuntimeError("simulated rate limit"),
+        RuntimeError("simulated invalid credential: fake-secret"),
+    ],
+)
+def test_openai_adapter_sanitizes_mocked_provider_failures(
+    monkeypatch: pytest.MonkeyPatch,
+    failure: Exception,
+) -> None:
+    import openai
+
+    class MockClient:
+        def __init__(self, *, api_key: str, timeout: int, max_retries: int) -> None:
+            assert api_key == "synthetic-test-key"
+            assert timeout == 60
+            assert max_retries == 0
+            self.chat = type(
+                "Chat",
+                (),
+                {
+                    "completions": type(
+                        "Completions",
+                        (),
+                        {"create": staticmethod(lambda **kwargs: (_ for _ in ()).throw(failure))},
+                    )(),
+                },
+            )()
+
+    monkeypatch.setattr(get_settings(), "openai_api_key", "synthetic-test-key")
+    monkeypatch.setattr(openai, "OpenAI", MockClient)
+
+    with pytest.raises(AIProviderError, match="OpenAI request failed; verify backend configuration and retry") as error:
+        OpenAIProvider().generate("system", "prompt", "test-model")
+
+    assert "fake-secret" not in str(error.value)
+    assert "simulated" not in str(error.value)
 
 
 @pytest.fixture(autouse=True)
@@ -73,6 +114,28 @@ def test_provider_retries_invalid_json_and_returns_a_validated_schema(
     assert provider.calls == 2
     assert output.summary == "valid"
     assert (prompt_tokens, completion_tokens) == (4, 2)
+
+
+def test_ai_provider_configuration_persists_model_without_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "openai_api_key", None)
+    monkeypatch.setattr(settings, "gemini_api_key", None)
+    client = TestClient(app)
+
+    updated = client.put(
+        "/api/v1/ai/config",
+        json={"provider": "gemini", "model": "gemini-2.5-flash"},
+    )
+    saved = client.get("/api/v1/ai/config")
+
+    assert updated.status_code == 200
+    assert updated.json()["provider"] == "gemini"
+    assert updated.json()["model"] == "gemini-2.5-flash"
+    assert updated.json()["providers"] == {"openai": False, "gemini": False}
+    assert saved.json()["provider"] == "gemini"
+    assert "api_key" not in saved.json()
 
 
 def prepare_controlled_repository(
@@ -178,6 +241,61 @@ def test_agent_runs_validate_structured_output_redact_context_and_persist_artifa
     assert "assert True" in artifacts.json()[0]["content"]
 
 
+def test_all_specialized_agents_accept_mocked_provider_responses(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    provider = MockProvider()
+    provider.output = AIOutput(
+        summary="Mocked response for a specialized agent.",
+        answer="The repository context indicates the project uses Python.",
+    )
+    monkeypatch.setattr(agents, "get_provider", lambda selected: provider)
+    client, repository_id, analysis_id = prepare_controlled_repository(monkeypatch, tmp_path)
+    descriptors = client.get("/api/v1/agents").json()
+    assert len(descriptors) == 8
+
+    agent_types = [
+        AgentType.REPOSITORY_UNDERSTANDING,
+        AgentType.BUG_DETECTION,
+        AgentType.CODE_FIXING,
+        AgentType.SECURITY_ANALYSIS,
+        AgentType.TEST_GENERATION,
+        AgentType.CODE_OPTIMIZATION,
+        AgentType.DOCUMENTATION,
+        AgentType.REPOSITORY_CHAT,
+    ]
+    findings = client.get(f"/api/v1/analyses/{analysis_id}/findings").json()["items"]
+    code_finding_id = next(item["id"] for item in findings if item["title"] == "Dangerous eval() call")
+    for agent_type in agent_types:
+        if agent_type == AgentType.CODE_FIXING:
+            provider.output = AIOutput(
+                summary="Mocked code-fix proposal.",
+                unified_diff="--- a/unsafe.py\n+++ b/unsafe.py\n@@ -1 +1 @@\n-old\n+new\n",
+            )
+        else:
+            provider.output = AIOutput(
+                summary="Mocked response for a specialized agent.",
+                answer="The repository context indicates the project uses Python.",
+            )
+        payload: dict[str, str] = {
+            "agent_type": agent_type.value,
+            "analysis_id": analysis_id,
+        }
+        if agent_type == AgentType.REPOSITORY_CHAT:
+            payload["prompt"] = "What does this repository do?"
+        if agent_type == AgentType.CODE_FIXING:
+            payload["finding_id"] = code_finding_id
+        created = client.post(
+            f"/api/v1/repositories/{repository_id}/agent-runs",
+            json=payload,
+        )
+        assert created.status_code == 202, created.text
+        completed = client.get(f"/api/v1/agent-runs/{created.json()['id']}").json()
+        assert completed["status"] == "completed", completed.get("error")
+        assert completed["result"]["summary"].startswith("Mocked")
+
+
 def test_code_fix_review_and_pr_draft_require_human_approval(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -229,12 +347,22 @@ def test_code_fix_review_and_pr_draft_require_human_approval(
 
     reviewed = client.post(f"/api/v1/changes/{change_id}/review", json={"decision": "accepted"})
     assert reviewed.status_code == 200
+    rejected_change = client.post(f"/api/v1/changes/{change_id}/review", json={"decision": "rejected"})
+    assert rejected_change.status_code == 200
+    assert rejected_change.json()["status"] == "rejected"
+    reviewed = client.post(f"/api/v1/changes/{change_id}/review", json={"decision": "accepted"})
+    assert reviewed.status_code == 200
     draft = client.post(
         f"/api/v1/changes/{change_id}/pull-request-drafts",
         json={"title": "Fix dynamic evaluation", "body": "Review this proposal.", "base_branch": "main"},
     )
     assert draft.status_code == 201
     assert draft.json()["status"] == "prepared"
+    unconfirmed = client.post(
+        f"/api/v1/pull-request-drafts/{draft.json()['id']}/approve",
+        json={"confirm": False},
+    )
+    assert unconfirmed.status_code == 422
     approved = client.post(
         f"/api/v1/pull-request-drafts/{draft.json()['id']}/approve",
         json={"confirm": True},

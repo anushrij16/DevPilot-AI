@@ -1,9 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
-  getDashboardStats,
-  getRepositories,
-  getRepositoryAgentRuns,
-  getRepositoryAnalyses,
+  getDashboardOverview,
 } from '../../api/client'
 import Icon from '../../components/Icon'
 import type { PageId } from '../workspace/WorkspacePage'
@@ -27,19 +24,15 @@ function OverviewPage({ onNavigate }: OverviewPageProps) {
 
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all([getDashboardStats(controller.signal), getRepositories({ limit: 25, signal: controller.signal })])
-      .then(async ([dashboard, repositoryPage]) => {
-        const [analysisPages, runPages] = await Promise.all([
-          Promise.all(repositoryPage.items.map((repository) => getRepositoryAnalyses(repository.id, controller.signal))),
-          Promise.all(repositoryPage.items.map((repository) => getRepositoryAgentRuns(repository.id, controller.signal))),
-        ])
-        setStats(dashboard)
-        setRepositories(repositoryPage.items)
-        setAnalyses(Object.fromEntries(repositoryPage.items.map((repository, index) => [
-          repository.id,
-          analysisPages[index].items[0],
+    getDashboardOverview(controller.signal)
+      .then((overview) => {
+        setStats(overview.stats)
+        setRepositories(overview.repositories.map((item) => item.repository))
+        setAnalyses(Object.fromEntries(overview.repositories.map((item) => [
+          item.repository.id,
+          item.latest_analysis ?? undefined,
         ])))
-        setRuns(runPages.flatMap((page) => page.items).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 5))
+        setRuns(overview.recent_agent_runs)
       })
       .catch((cause: unknown) => {
         if (cause instanceof DOMException && cause.name === 'AbortError') return

@@ -1,5 +1,19 @@
 # Project Tasks
 
+## Phase 5 — Hardening and verification (implemented; environment-limited)
+
+- [x] Add loopback request enforcement, API body-size/rate limits, response security headers, stricter GitHub URL/path validation, and duplicate-analysis protection.
+- [x] Improve analysis failure persistence, dashboard aggregation, Bandit scan exclusions, and local AI-context safety.
+- [x] Add explicit loading/empty states for repository analysis and finding screens; remove the persisted test-fixture repository from the local database and verify the clean dashboard.
+- [x] Add GitHub Actions CI, loopback-only Compose port mappings, non-root backend container setup, and Windows PowerShell start/stop scripts.
+- [x] Update the project, security, deployment, user, API, and test documentation.
+- [x] Verify all 11 frontend screens, screen search, API connectivity, and a 390px mobile viewport in the browser.
+- [x] Run the backend suite (33 passed), frontend production build, ESLint, npm audit, and pip-audit; details are recorded in [TEST_REPORT.md](TEST_REPORT.md).
+- [ ] Verify live Gemini/OpenAI calls and real provider failure modes after credentials are configured only in the backend `.env`.
+- [ ] Register and clone a user-approved controlled GitHub repository; none was supplied for this verification.
+- [ ] Verify Docker Compose and PostgreSQL on a machine with Docker Desktop/PostgreSQL available.
+- [ ] Resolve production blockers: authentication/authorization, migrations, durable isolated workers, and production-grade operational controls.
+
 ## Phase 1 — Foundation (completed)
 
 - [x] Inspect workspace, Git roots, and installed toolchains.
@@ -9,9 +23,9 @@
 - [x] Define architecture, API contracts, data entities, trust boundaries, contribution conventions, and local setup documentation.
 - [x] Add Docker Compose services for PostgreSQL, API, and frontend plus a non-secret environment template.
 - [x] Add focused backend health/contract tests and verify the frontend production build and backend tests.
-- [ ] Re-run Oxlint when Windows Application Control permits its native binding; `npm run lint` is currently blocked by host policy.
+- [x] Run the configured frontend ESLint command successfully on Windows; optional Oxlint was not configured or run.
 - [ ] Run Docker Compose verification on a machine with Docker Desktop; Docker is not installed in this environment.
-- [ ] Verify SQLAlchemy model imports/migrations where Windows Application Control permits the installed SQLAlchemy native extension.
+- [x] Verify SQLAlchemy model imports through the complete SQLite test suite on Python 3.12.
 
 ## Phase 3 — Backend development (completed)
 
@@ -80,7 +94,7 @@ These are separate bounded work streams for frontend, backend, AI integration, a
 - [x] Add malicious path and AST analysis fixtures.
 - [x] Add mocked AI provider, secret redaction, structured output, proposal review, and local approval coverage.
 - [ ] Add PostgreSQL migration and authorization boundary tests.
-- [ ] Establish CI checks for type/build/lint, migration checks, and dependency/security scanning.
+- [x] Add GitHub Actions checks for backend tests/dependency audit and frontend lint/build/dependency audit; remote workflow execution remains unverified.
 - **Acceptance:** checks run without real provider credentials, report failures explicitly, and include regression cases for the documented trust boundaries.
 
 ## Release readiness (after parallel streams)

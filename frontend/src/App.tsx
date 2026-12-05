@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getHealth } from './api/client'
 import ConnectionBadge from './components/ConnectionBadge'
 import Icon, { type IconName } from './components/Icon'
@@ -16,6 +16,12 @@ type NavigationItem = {
   label: string
   icon: IconName
 }
+
+const workspaceName = import.meta.env.VITE_WORKSPACE_NAME?.trim() || 'Local workspace'
+const userName = import.meta.env.VITE_USER_NAME?.trim() || 'Local developer'
+const initials = (value: string) => value.split(/\s+/).map((part: string) => part[0]).join('').slice(0, 2).toUpperCase()
+const workspaceInitial = initials(workspaceName)
+const userInitial = initials(userName)
 
 const primaryNavigation: NavigationItem[] = [
   { id: 'overview', label: 'Overview', icon: 'grid' },
@@ -63,6 +69,9 @@ function App() {
   const [page, setPage] = useState<PageId>(() => getPageFromHash())
   const [collapsed, setCollapsed] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const searchInputRef = useRef<HTMLInputElement>(null)
   const [connection, setConnection] = useState<ConnectionState>({
     status: 'checking',
   })
@@ -72,6 +81,23 @@ function App() {
     window.addEventListener('hashchange', syncPage)
     return () => window.removeEventListener('hashchange', syncPage)
   }, [])
+
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setSearchOpen(true)
+      } else if (event.key === 'Escape') {
+        setSearchOpen(false)
+      }
+    }
+    window.addEventListener('keydown', handleShortcut)
+    return () => window.removeEventListener('keydown', handleShortcut)
+  }, [])
+
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus()
+  }, [searchOpen])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -92,6 +118,9 @@ function App() {
     setPage(nextPage)
     setMobileMenuOpen(false)
   }
+
+  const searchItems = (Object.entries(pageTitles) as [PageId, string][])
+    .filter(([, title]) => title.toLowerCase().includes(searchQuery.trim().toLowerCase()))
 
   const renderNavigation = (items: NavigationItem[]) =>
     items.map((item) => (
@@ -151,9 +180,9 @@ function App() {
 
         {!collapsed && (
           <div className="workspace-switcher">
-            <span className="workspace-avatar">L</span>
+            <span className="workspace-avatar">{workspaceInitial || 'LW'}</span>
             <span className="workspace-copy">
-              <strong>Local workspace</strong>
+              <strong>{workspaceName}</strong>
               <small>Single-user development</small>
             </span>
           </div>
@@ -199,18 +228,17 @@ function App() {
             <Icon name="settings" size={18} />
             {!collapsed && <span>Settings</span>}
           </button>
-          <button className="profile-button" type="button">
-            <span className="profile-avatar">LD</span>
+          <div className="profile-button">
+            <span className="profile-avatar">{userInitial || 'LD'}</span>
             {!collapsed && (
               <>
                 <span className="profile-copy">
-                  <strong>Local developer</strong>
+                  <strong>{userName}</strong>
                   <small>Unauthenticated local mode</small>
                 </span>
-                <Icon name="more" size={17} />
               </>
             )}
-          </button>
+          </div>
         </div>
       </aside>
 
@@ -233,14 +261,16 @@ function App() {
               <span className="demo-indicator">
                 <span /> Local only
               </span>
-            <button aria-label="Search" className="search-trigger" type="button">
+            <button
+              aria-keyshortcuts="Control+K Meta+K"
+              aria-label="Search screens"
+              className="search-trigger"
+              onClick={() => setSearchOpen(true)}
+              type="button"
+            >
               <Icon name="search" size={16} />
               <span>Search</span>
-              <kbd>⌘ K</kbd>
-            </button>
-            <button aria-label="Notifications" className="icon-button notification-button" type="button">
-              <Icon name="bell" size={18} />
-              <span className="notification-dot" />
+              <kbd>Ctrl K</kbd>
             </button>
           </div>
         </header>
@@ -259,6 +289,44 @@ function App() {
           </footer>
         </div>
       </main>
+      {searchOpen && (
+        <div
+          className="command-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setSearchOpen(false)
+          }}
+        >
+          <section aria-labelledby="screen-search-title" aria-modal="true" className="command-dialog" role="dialog">
+            <h2 className="sr-only" id="screen-search-title">Search screens</h2>
+            <label className="sr-only" htmlFor="screen-search">Search screens</label>
+            <input
+              autoComplete="off"
+              id="screen-search"
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search screens…"
+              ref={searchInputRef}
+              value={searchQuery}
+            />
+            <div className="command-results">
+              {searchItems.map(([id, title]) => (
+                <button
+                  key={id}
+                  onClick={() => {
+                    navigate(id)
+                    setSearchOpen(false)
+                    setSearchQuery('')
+                  }}
+                  type="button"
+                >
+                  <span>{title}</span><Icon name="arrow-right" size={15} />
+                </button>
+              ))}
+              {searchItems.length === 0 && <p>No screens match “{searchQuery}”.</p>}
+            </div>
+            <div className="command-hint">Use Ctrl K to open · Esc to close</div>
+          </section>
+        </div>
+      )}
     </div>
   )
 }

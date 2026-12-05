@@ -83,6 +83,17 @@ export interface DashboardStats {
   high_findings: number
 }
 
+export interface DashboardRepository {
+  repository: RepositoryRead
+  latest_analysis: AnalysisRead | null
+}
+
+export interface DashboardOverview {
+  stats: DashboardStats
+  repositories: DashboardRepository[]
+  recent_agent_runs: AgentRunRead[]
+}
+
 export interface FileTreeNode {
   path: string
   type: 'file' | 'directory'

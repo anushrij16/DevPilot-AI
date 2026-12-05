@@ -1,6 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 import json
+import re
 from typing import Generic, TypeVar
 from uuid import UUID
 
@@ -84,6 +85,8 @@ class RepositoryCreate(APIModel):
             or value.fragment is not None
             or len(path_parts) != 2
             or not all(path_parts)
+            or not re.fullmatch(r"[A-Za-z0-9-]{1,39}", path_parts[0])
+            or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", path_parts[1].removesuffix(".git"))
         ):
             raise ValueError("Provide an HTTPS URL for a GitHub owner/repository")
         return value
@@ -293,3 +296,14 @@ class DashboardStats(APIModel):
     security_findings: int
     critical_findings: int
     high_findings: int
+
+
+class DashboardRepository(BaseModel):
+    repository: RepositoryRead
+    latest_analysis: AnalysisRead | None = None
+
+
+class DashboardOverview(BaseModel):
+    stats: DashboardStats
+    repositories: list[DashboardRepository]
+    recent_agent_runs: list[AgentRunRead]

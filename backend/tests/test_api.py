@@ -66,6 +66,47 @@ def test_repository_registration_listing_and_dashboard(
     assert stats.json()["findings"] == 0
 
 
+def test_dashboard_overview_includes_actual_latest_analysis(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        v1,
+        "get_repository",
+        lambda owner, name: {
+            "full_name": f"{owner}/{name}",
+            "default_branch": "main",
+        },
+    )
+    client = TestClient(app)
+    repository = client.post(
+        "/api/v1/repositories",
+        json={"github_url": "https://github.com/acme/overview"},
+    ).json()
+    analysis_id = uuid4()
+    db = SessionLocal()
+    try:
+        db.add(
+            models.Analysis(
+                id=analysis_id,
+                repository_id=UUID(repository["id"]),
+                status=models.AnalysisStatus.COMPLETED,
+                summary="1 findings: 1 bugs, 0 security findings",
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    overview = client.get("/api/v1/dashboard/overview")
+
+    assert overview.status_code == 200
+    body = overview.json()
+    assert body["stats"]["completed_analyses"] == 1
+    assert body["repositories"][0]["latest_analysis"]["id"] == str(analysis_id)
+    assert body["repositories"][0]["latest_analysis"]["status"] == "completed"
+    assert body["recent_agent_runs"] == []
+
+
 def test_analysis_findings_and_change_review(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -136,3 +177,29 @@ def test_analysis_findings_and_change_review(
     )
     assert review.status_code == 200
     assert review.json()["status"] == "accepted"
+
+
+def test_duplicate_queued_repository_analysis_is_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        v1,
+        "get_repository",
+        lambda owner, name: {
+            "full_name": f"{owner}/{name}",
+            "default_branch": "main",
+        },
+    )
+    monkeypatch.setattr(v1, "run_repository_analysis", lambda *args: None)
+    client = TestClient(app)
+    repository = client.post(
+        "/api/v1/repositories",
+        json={"github_url": "https://github.com/acme/queued"},
+    ).json()
+
+    first = client.post(f"/api/v1/repositories/{repository['id']}/analyses", json={})
+    duplicate = client.post(f"/api/v1/repositories/{repository['id']}/analyses", json={})
+
+    assert first.status_code == 202
+    assert first.json()["status"] == "queued"
+    assert duplicate.status_code == 409

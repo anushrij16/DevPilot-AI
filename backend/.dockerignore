@@ -4,8 +4,14 @@ __pycache__/
 *.py[cod]
 .env
 .env.*
+.coverage
+*.db
+*.sqlite
+*.sqlite3
+workspaces/
 secrets/
 credentials.*
+credentials.json
 *.key
 *.pem
 *.p12

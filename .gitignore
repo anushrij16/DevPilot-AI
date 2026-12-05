@@ -41,6 +41,8 @@ htmlcov/
 *.tmp
 *.temp
 *.bak
+*.log
+*.log.*
 tmp/
 temp/
 

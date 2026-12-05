@@ -1,7 +1,9 @@
 import os
+import re
 import shutil
 import subprocess
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from app.core.config import get_settings
@@ -33,7 +35,24 @@ def analysis_workspace(repository_id: UUID, analysis_id: UUID) -> Path:
 
 
 def clone_repository(github_url: str, commit_sha: str, workspace: Path) -> None:
-    if not github_url.startswith("https://github.com/") or " " in github_url:
+    parsed_url = urlsplit(github_url)
+    segments = parsed_url.path.strip("/").removesuffix(".git").split("/")
+    try:
+        valid_port = parsed_url.port in (None, 443)
+    except ValueError:
+        valid_port = False
+    if (
+        parsed_url.scheme != "https"
+        or parsed_url.hostname != "github.com"
+        or not valid_port
+        or parsed_url.username is not None
+        or parsed_url.password is not None
+        or parsed_url.query
+        or parsed_url.fragment
+        or len(segments) != 2
+        or not re.fullmatch(r"[A-Za-z0-9-]{1,39}", segments[0])
+        or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", segments[1])
+    ):
         raise WorkspaceError("Only HTTPS GitHub repository URLs are permitted")
     git_executable = shutil.which("git")
     if not git_executable:
@@ -69,13 +88,18 @@ def clone_repository(github_url: str, commit_sha: str, workspace: Path) -> None:
 def safe_file_path(workspace: Path, relative_path: str) -> Path:
     if "\x00" in relative_path:
         raise WorkspaceError("Invalid file path")
-    relative = Path(relative_path)
-    if relative.is_absolute() or relative.drive or ".." in relative.parts:
+    portable_path = PurePosixPath(relative_path.replace("\\", "/"))
+    if (
+        portable_path.is_absolute()
+        or not portable_path.parts
+        or ".." in portable_path.parts
+        or any(":" in part for part in portable_path.parts)
+    ):
         raise WorkspaceError("Path traversal is not permitted")
 
     root = workspace.resolve()
     candidate = root
-    for part in relative.parts:
+    for part in portable_path.parts:
         candidate = candidate / part
         if candidate.is_symlink():
             raise WorkspaceError("Symbolic links are not permitted")

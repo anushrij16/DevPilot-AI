@@ -71,9 +71,12 @@ const pageCopy: Record<Exclude<PageId, 'overview'>, { title: string; eyebrow: st
 
 function WorkspacePage({ page, onNavigate }: WorkspacePageProps) {
   const [repositories, setRepositories] = useState<RepositoryRead[]>([])
+  const [repositoriesLoading, setRepositoriesLoading] = useState(true)
   const [repositoryId, setRepositoryId] = useState('')
   const repository = repositories.find((item) => item.id === repositoryId)
   const [analysis, setAnalysis] = useState<AnalysisRead | null>(null)
+  const [analysisLoading, setAnalysisLoading] = useState(false)
+  const [findingsLoading, setFindingsLoading] = useState(false)
   const [findings, setFindings] = useState<FindingRead[]>([])
   const [tree, setTree] = useState<FileTreeNode[]>([])
   const [filePreview, setFilePreview] = useState<FilePreview | null>(null)
@@ -106,6 +109,9 @@ function WorkspacePage({ page, onNavigate }: WorkspacePageProps) {
         setRepositoryId((current) => current || repositoryPage.items[0]?.id || '')
       })
       .catch(handleLoadError)
+      .finally(() => {
+        if (!controller.signal.aborted) setRepositoriesLoading(false)
+      })
     getAgents(controller.signal)
       .then(setAgents)
       .catch(handleLoadError)
@@ -125,6 +131,8 @@ function WorkspacePage({ page, onNavigate }: WorkspacePageProps) {
     setSelectedFile('')
     if (!repositoryId) {
       setAnalysis(null)
+      setAnalysisLoading(false)
+      setFindingsLoading(false)
       setFindings([])
       setTree([])
       setRuns([])
@@ -134,6 +142,8 @@ function WorkspacePage({ page, onNavigate }: WorkspacePageProps) {
     }
     const controller = new AbortController()
     setAnalysis(null)
+    setAnalysisLoading(true)
+    setFindingsLoading(false)
     setFindings([])
     setTree([])
     Promise.all([
@@ -144,7 +154,9 @@ function WorkspacePage({ page, onNavigate }: WorkspacePageProps) {
       getPullRequestDrafts(repositoryId, controller.signal),
     ])
       .then(([analysisPage, fileTree, runPage, changePage, draftList]) => {
-        setAnalysis(analysisPage.items[0] ?? null)
+        const latestAnalysis = analysisPage.items[0] ?? null
+        setAnalysis(latestAnalysis)
+        setFindingsLoading(latestAnalysis?.status === 'completed')
         setTree(fileTree)
         setRuns(runPage.items)
         setChanges(changePage.items)
@@ -153,16 +165,21 @@ function WorkspacePage({ page, onNavigate }: WorkspacePageProps) {
       .catch((cause: unknown) => {
         if (!(cause instanceof DOMException && cause.name === 'AbortError')) showError(cause, setError)
       })
+      .finally(() => {
+        if (!controller.signal.aborted) setAnalysisLoading(false)
+      })
     return () => controller.abort()
   }, [repositoryId])
 
   useEffect(() => {
     if (!analysis || analysis.status !== 'completed') {
+      setFindingsLoading(false)
       setFindings([])
       setTestArtifacts([])
       return
     }
     const controller = new AbortController()
+    setFindingsLoading(true)
     Promise.all([
       getFindings(analysis.id, { limit: 100, signal: controller.signal }),
       getTestArtifacts(analysis.id, controller.signal),
@@ -175,6 +192,9 @@ function WorkspacePage({ page, onNavigate }: WorkspacePageProps) {
       })
       .catch((cause: unknown) => {
         if (!(cause instanceof DOMException && cause.name === 'AbortError')) showError(cause, setError)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setFindingsLoading(false)
       })
     return () => controller.abort()
   }, [analysis?.id, analysis?.status, repositoryId])
@@ -414,16 +434,32 @@ function WorkspacePage({ page, onNavigate }: WorkspacePageProps) {
         />
       )}
       {(page === 'bugs' || page === 'security') && (
-        <FindingsPage
-          findings={visibleFindings}
-          type={page === 'security' ? 'security' : 'bug'}
-          onRunAgent={(finding) => handleRunAgent(page === 'security' ? 'security_analysis' : 'bug_detection', `Explain this finding and identify evidence or likely false-positive concerns: ${finding.title}`, finding.id)}
-          onFix={(finding) => {
-            setSelectedFinding(finding.id)
-            onNavigate('fixes')
-          }}
-          busy={busy}
-        />
+        repositoriesLoading || analysisLoading || findingsLoading ? (
+          <Panel className="findings-panel">
+            <div className="empty-output" role="status">
+              <strong>{repositoriesLoading ? 'Loading repositories' : analysisLoading ? 'Loading repository analysis' : 'Loading findings'}</strong>
+              <p>Retrieving the latest persisted analysis results.</p>
+            </div>
+          </Panel>
+        ) : analysis?.status !== 'completed' ? (
+          <Panel className="findings-panel">
+            <div className="empty-output" role="status">
+              <strong>{analysis?.status === 'failed' ? 'Analysis failed' : repositories.length === 0 ? 'No repositories registered' : 'No completed analysis'}</strong>
+              <p>{analysis?.status === 'failed' ? 'Review the analysis error and retry when ready.' : repositories.length === 0 ? 'Register a GitHub repository to start analysis.' : 'Select a repository and complete a static scan to view findings.'}</p>
+            </div>
+          </Panel>
+        ) : (
+          <FindingsPage
+            findings={visibleFindings}
+            type={page === 'security' ? 'security' : 'bug'}
+            onRunAgent={(finding) => handleRunAgent(page === 'security' ? 'security_analysis' : 'bug_detection', `Explain this finding and identify evidence or likely false-positive concerns: ${finding.title}`, finding.id)}
+            onFix={(finding) => {
+              setSelectedFinding(finding.id)
+              onNavigate('fixes')
+            }}
+            busy={busy}
+          />
+        )
       )}
       {page === 'fixes' && (
         <FixesPage
@@ -655,7 +691,7 @@ function FindingsPage({
       <div className="finding-summary-grid">
         <SummaryTile label={type === 'security' ? 'Security findings' : 'Bug findings'} value={String(findings.length)} note="Persisted from current analysis" tone={type === 'security' ? 'purple' : 'amber'} />
         <SummaryTile label="High / critical" value={String(findings.filter((item) => item.severity === 'high' || item.severity === 'critical').length)} note="Review recommended" tone="red" />
-        <SummaryTile label="Analysis state" value={findings.length ? 'Completed' : 'No findings'} note="No sample data is shown" tone="blue" />
+        <SummaryTile label="Analysis state" value={findings.length ? 'Completed' : 'No findings'} note="Persisted scan results" tone="blue" />
       </div>
       <Panel className="findings-panel">
         <PanelTitle title={type === 'security' ? 'Security findings' : 'Bug findings'} subtitle="Static analysis and AI-generated findings are stored with the analysis." />
