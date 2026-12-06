@@ -66,7 +66,7 @@ DevPilot combines local static scanning with optional server-side AI providers. 
 
 The browser calls versioned `/api/v1` FastAPI routes. The API validates repository URLs and inputs, stores metadata and analysis results through SQLAlchemy, clones GitHub sources into isolated analysis workspaces, and runs Python AST/Bandit static analysis. Optional provider calls originate only from the backend. The local API rejects non-loopback clients, applies request-size/rate limits, and does not provide multi-user identity or authorization.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the routes, DTOs, data model, and trust boundaries. The interactive OpenAPI page is at `http://127.0.0.1:8000/docs` while the backend is running.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the routes, DTOs, data model, and trust boundaries. The interactive OpenAPI page is at `http://127.0.0.1:8001/docs` with the default local configuration.
 
 ```mermaid
 flowchart LR
@@ -99,18 +99,21 @@ Set-Location ..
 .\start-dev.ps1
 ```
 
-The startup script runs both services on loopback only and checks that they respond. It writes process state and logs under `%LOCALAPPDATA%\DevPilot-AI`. Stop only those recorded services with:
+The startup script defaults to the verified loopback configuration: frontend `127.0.0.1:5173`, backend `127.0.0.1:8001`, and API base URL `http://127.0.0.1:8001/api/v1`. It verifies backend identity, agent routes and CORS, plus the Vite app and its configured API URL, before reusing a service already running on either port. An unrelated or unhealthy listener is reported and never stopped. Process state and logs are stored under `%LOCALAPPDATA%\DevPilot-AI`.
+
+Stop only services started by the script with:
 
 ```powershell
 .\stop-dev.ps1
 ```
 
-If the default API port 8000 is occupied, configure the supported port and frontend API base before starting. Keep the same port variables in the PowerShell session when stopping the services:
+Healthy DevPilot services that were already running are reused and are left running by the stop script; the stop script only stops verified processes that the startup script started. For a non-default configuration, set the API and frontend ports before both commands. The API base URL is derived from the API port; if you set `VITE_API_BASE_URL` yourself, it must match that port:
+
+Starting or stopping services does not change repository data or the persisted AI provider/model selection.
 
 ```powershell
-$env:DEVPILOT_API_PORT = '8001'
+$env:DEVPILOT_API_PORT = '8002'
 $env:DEVPILOT_FRONTEND_PORT = '5173'
-$env:VITE_API_BASE_URL = 'http://127.0.0.1:8001/api/v1'
 .\start-dev.ps1
 # Later, in this session:
 .\stop-dev.ps1
@@ -121,10 +124,11 @@ Manual development commands:
 ```powershell
 # Terminal 1
 Set-Location backend
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8001
 
 # Terminal 2
 Set-Location frontend
+$env:VITE_API_BASE_URL = 'http://127.0.0.1:8001/api/v1'
 npm run dev -- --host 127.0.0.1 --port 5173
 ```
 
