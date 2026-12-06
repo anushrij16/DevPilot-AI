@@ -10,7 +10,8 @@ import app.api.v1 as v1
 
 
 @pytest.fixture(autouse=True)
-def clean_database() -> None:
+def clean_database(test_database_guard) -> None:
+    test_database_guard()
     init_db()
     db = SessionLocal()
     try:

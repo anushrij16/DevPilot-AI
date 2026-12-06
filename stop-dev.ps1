@@ -1,7 +1,13 @@
 $ErrorActionPreference = 'Stop'
 
 $stateRoot = Join-Path $env:LOCALAPPDATA 'DevPilot-AI'
-$stateFile = Join-Path $stateRoot 'dev-servers.json'
+$apiPort = if ([string]::IsNullOrWhiteSpace($env:DEVPILOT_API_PORT)) { 8000 } else { [int]$env:DEVPILOT_API_PORT }
+$frontendPort = if ([string]::IsNullOrWhiteSpace($env:DEVPILOT_FRONTEND_PORT)) { 5173 } else { [int]$env:DEVPILOT_FRONTEND_PORT }
+if ($apiPort -eq 8000 -and $frontendPort -eq 5173) {
+    $stateFile = Join-Path $stateRoot 'dev-servers.json'
+} else {
+    $stateFile = Join-Path $stateRoot "dev-servers-$apiPort-$frontendPort.json"
+}
 if (-not (Test-Path $stateFile)) {
     Write-Output 'No DevPilot AI server process record was found.'
     return

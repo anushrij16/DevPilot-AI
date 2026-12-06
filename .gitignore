@@ -31,11 +31,22 @@ venv/
 htmlcov/
 **/devpilot.db
 *.db
-**/*.sqlite
-**/*.sqlite3
+*.db-journal
 *.db-wal
 *.db-shm
 **/workspaces/
+**/backups/
+**/recovery/
+*.backup
+*.dump
+**/*.sqlite
+**/*.sqlite3
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
 
 # Temporary files
 *.tmp
@@ -45,6 +56,8 @@ htmlcov/
 *.log.*
 tmp/
 temp/
+**/tmp/
+**/temp/
 
 # JavaScript
 node_modules/

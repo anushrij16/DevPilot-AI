@@ -158,10 +158,20 @@ class GeneratedTest(BaseModel):
     content: str = Field(min_length=1, max_length=100000)
 
 
+class CodeEdit(BaseModel):
+    file_path: str = Field(min_length=1, max_length=2048)
+    line_start: int = Field(ge=1)
+    line_end: int = Field(ge=1)
+    old_text: str = Field(min_length=1, max_length=20000)
+    new_text: str = Field(max_length=20000)
+
+
 class AIOutput(BaseModel):
     summary: str = Field(min_length=1, max_length=12000)
     findings: list[AIFinding] = Field(default_factory=list, max_length=50)
     unified_diff: str | None = Field(default=None, max_length=100000)
+    code_edits: list[CodeEdit] = Field(default_factory=list, max_length=1)
+    no_fix_needed: bool = False
     tests: list[GeneratedTest] = Field(default_factory=list, max_length=25)
     documentation: str | None = Field(default=None, max_length=200000)
     recommendations: list[str] = Field(default_factory=list, max_length=50)

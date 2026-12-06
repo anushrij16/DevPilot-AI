@@ -55,6 +55,8 @@ DevPilot combines local static scanning with optional server-side AI providers. 
 ├── API_DOCUMENTATION.md
 ├── SECURITY.md
 ├── TEST_REPORT.md
+├── docs/
+│   └── screenshots/        # Sanitized live localhost UI captures
 ├── compose.yaml
 ├── start-dev.ps1
 └── stop-dev.ps1
@@ -103,6 +105,17 @@ The startup script runs both services on loopback only and checks that they resp
 .\stop-dev.ps1
 ```
 
+If the default API port 8000 is occupied, configure the supported port and frontend API base before starting. Keep the same port variables in the PowerShell session when stopping the services:
+
+```powershell
+$env:DEVPILOT_API_PORT = '8001'
+$env:DEVPILOT_FRONTEND_PORT = '5173'
+$env:VITE_API_BASE_URL = 'http://127.0.0.1:8001/api/v1'
+.\start-dev.ps1
+# Later, in this session:
+.\stop-dev.ps1
+```
+
 Manual development commands:
 
 ```powershell
@@ -119,17 +132,43 @@ npm run dev -- --host 127.0.0.1 --port 5173
 
 Copy `.env.example` to `.env` at the project root. Local API development defaults to SQLite at `backend/devpilot.db`; `WORKSPACE_ROOT=workspaces` is relative to the backend working directory. Vite reads only `VITE_`-prefixed values from the root environment file.
 
-For live AI, set `OPENAI_API_KEY` or `GEMINI_API_KEY` in the root `.env` file on the backend host, then choose the provider/model in Settings. Credentials are not sent to or returned by the frontend and must never be supplied in chat. The latest local verification attempted a minimal Gemini request, which failed; see [TEST_REPORT.md](TEST_REPORT.md) for the measured result.
+For live AI, set `OPENAI_API_KEY` or `GEMINI_API_KEY` in the root `.env` file on the backend host, then choose the provider/model in Settings. Credentials are not sent to or returned by the frontend and must never be supplied in chat. An earlier smoke check completed a minimal Gemini request through a fresh loopback backend (**30 prompt / 30 completion tokens**); the later approved Code Fixing run and its measured usage are recorded below. The existing port-8000 listener still reports Gemini unavailable and could not be safely identified for restart; see [TEST_REPORT.md](TEST_REPORT.md).
 
 `GITHUB_TOKEN` is optional and is used only by the backend GitHub REST integration. Use the minimum repository permissions required and keep it in the ignored `.env` file. No real credentials are included in `.env.example`.
 
 ## Screenshots
 
-No screenshots were available in the repository at the time Phase 5 verification was performed.
+These sanitized captures show the running localhost application and actual repository analysis data. The unrelated local repository row in the dashboard image is redacted. Finding screens currently show the first API page only; the dashboard cards are aggregate totals.
+
+### Dashboard
+
+![DevPilot AI dashboard with live aggregate statistics](docs/screenshots/dashboard.png)
+
+### Repository explorer
+
+![Repository explorer showing the authorized repository tree](docs/screenshots/repository-explorer.png)
+
+### Bug detector
+
+![Bug detector showing persisted static-analysis findings](docs/screenshots/bug-detector.png)
+
+### Security scanner
+
+![Security scanner showing persisted Bandit findings](docs/screenshots/security-scanner.png)
+
+### AI agents
+
+![AI agents screen showing the eight available agent roles](docs/screenshots/ai-agents.png)
+
+### Code Fixer
+
+![Code Fixer screen in the main application](docs/screenshots/code-fixer.png)
+
+The approved live Code Fixing proposal was generated and displayed in an isolated temporary application and database; it was not imported into the main application's records or applied to source. Its measured result is documented in [TEST_REPORT.md](TEST_REPORT.md).
 
 ## Testing results
 
-See [TEST_REPORT.md](TEST_REPORT.md) for the exact commands, results, warnings, and unverified checks. Automated tests use a temporary SQLite database and mocked AI/GitHub responses where applicable. A minimal live Gemini request was attempted but did not succeed; no successful live AI call, remote repository clone, Docker deployment, or PostgreSQL migration test is claimed.
+See [TEST_REPORT.md](TEST_REPORT.md) for exact commands, results, warnings, and unverified checks. The final backend suite passed (**46 tests, 4 dependency/framework deprecation warnings**) using a unique temporary SQLite database established before application imports, with a FastAPI database dependency override and a fail-closed database-path guard. Consistent snapshots before and after the suite were byte-identical; tests did not alter live records or provider settings. The frontend production build and ESLint passed. The frontend on `127.0.0.1:5173` and backend on `127.0.0.1:8001` are healthy; Gemini / `gemini-2.5-flash` is selected and configured. The authorized repository was freshly scanned at commit `0fc851297d2b9fbf343728b7b988f8d2fb631d8f`, yielding 209 AST/Bandit findings; the dashboard reports 2 repositories, 2 analyses, and 209 findings. One approved Gemini Code Fixing run on a controlled fixture generated a reviewable diff; it passed `git apply --check` and was not applied. The isolated run used 740 prompt and 275 completion tokens.
 
 ## Security considerations
 
@@ -148,8 +187,11 @@ See [SECURITY.md](SECURITY.md) for the threat model and release blockers.
 - No Alembic migrations; PostgreSQL connectivity and schema migration are not verified.
 - In-process FastAPI background tasks are not durable and are not suitable for production-scale workloads.
 - AI output, test artifacts, and pull-request drafts are local proposals only; no code execution, patch application, or remote PR publishing exists.
-- A minimal Gemini live request was attempted but failed; successful live AI behavior remains unverified.
-- Docker is unavailable in this environment. The two public repositories supplied for live checks were empty, so no repository registration or clone was completed.
+- The original port-8000 backend reports Gemini unavailable and its listener cannot currently be identified through the available process-inspection interface. The temporary frontend configuration uses a separate latest-code backend on loopback port 8001; see [TEST_REPORT.md](TEST_REPORT.md).
+- Bug Detector and Security Scanner currently request only the first 100 findings from the cursor-paginated API. For analyses with more than 100 findings, these screens show partial per-category lists while dashboard cards retain aggregate totals; UI pagination remains to be implemented.
+- An earlier test fixture deleted records from the shared live SQLite database. The fixture is now isolated and guarded, but the available backups were created after that incident. Backup-only carving recovered 411 schema-valid finding rows into a separate forensic database; no repository or analysis rows were recovered, and 12 of the 423 prior findings remain unaccounted for. Nothing has been merged into the live database; restoring or merging carved rows still requires approval.
+- Static analysis of the authorized repository reported 101 AST assertion warnings and 108 Bandit findings, mostly low-confidence heuristic results; no high-severity finding or clearly actionable production bug was identified. A controlled `eval` fixture verifies deterministic diff generation and mocked review workflows without executing the fixture or applying patches. The approved live run produced a proposal visible in the isolated Code Fixer UI; its diff was validated without applying it. Mocked tests cover separate approval and rejection decisions; no live review decision was made.
+- Docker is unavailable in this environment; Docker Compose and PostgreSQL migration behavior remain unverified.
 
 ## Future scope
 

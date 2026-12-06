@@ -9,9 +9,25 @@
 - [x] Update the project, security, deployment, user, API, and test documentation.
 - [x] Verify all 11 frontend screens, screen search, API connectivity, and a 390px mobile viewport in the browser.
 - [x] Run the backend suite (33 passed), frontend production build, ESLint, npm audit, and pip-audit; details are recorded in [TEST_REPORT.md](TEST_REPORT.md).
-- [ ] Resolve the live Gemini integration check: a fresh backend configuration sees a non-empty key, but the serving API reports Gemini unavailable; an attempted safe restart could not bind because port 8000 remained occupied by a process that is no longer visible for safe termination. One minimal `gemini-2.5-flash` request failed with a sanitized provider error; see [TEST_REPORT.md](TEST_REPORT.md).
-- [ ] Register and clone a user-approved controlled GitHub repository; both supplied public repositories were empty (0 KB; contents endpoints returned 404), so a non-empty repository is required.
-- [ ] Run static bug/security scans and verify repository agents, proposals, generated artifacts, dashboards, and review workflows after a non-empty repository is supplied. Eight-agent usage was explicitly approved but remains blocked until Gemini is available through the serving API.
+- [x] Verify the ignored root `.env`, Gemini configuration without exposing credentials, model metadata, and a live minimal Gemini request using a temporary loopback backend. The original port-8000 API remains stale and was not safely restarted.
+- [x] Register and clone the user-authorized source-bearing `anushrij16/DevPilot-AI` repository at commit `0fc851297d2b9fbf343728b7b988f8d2fb631d8f`; earlier empty repositories remain historical.
+- [x] Run AST/Bandit analysis and invoke all eight agent types once under the approved context/output caps. Record the failed repository-understanding run, incomplete code-fix output, generated artifacts, and actual token counters in [TEST_REPORT.md](TEST_REPORT.md).
+- [x] Verify actual dashboard totals through the API and frontend; preserve the unrelated pre-existing queued repository record.
+- [x] Fix the Gemini schema incompatibility, agent output contract, generated-test path validation, and success-shaped code-fix-without-diff behavior; focused regressions and the complete backend suite pass (46 tests in final verification).
+- [x] For final verification, select and persist Gemini / `gemini-2.5-flash`; temporarily restart the confirmed Vite server at `127.0.0.1:5173` with `VITE_API_BASE_URL` targeting the latest backend on `127.0.0.1:8001`.
+- [x] Run the frontend production build and ESLint successfully; verify the existing frontend and API respond on localhost.
+- [ ] Safely reload the original backend on port 8000 so it loads Gemini configuration; its listener process remains unidentified, so do not terminate it. A separate latest-code backend on 127.0.0.1:8001 loads the root environment and reports Gemini configured.
+- [x] Add test-only structured code edits, deterministic unified-diff construction, exact path/line/context checks, snapshot validation, and separate mocked acceptance/rejection proposals; confirm source files remain unchanged.
+- [x] After approval, run Gemini Code Fixing once against the controlled `eval` fixture. The proposal appeared in the isolated Code Fixer UI, used 740 prompt / 275 completion tokens, and passed `git apply --check`; source was unchanged. Mocked tests cover separate approve/reject decisions; the live proposal remains proposed and no review action was taken.
+- [x] Verify CORS/browser connectivity, persisted Gemini selection, repository retention, and dashboard data through the port-8001 backend; at that point, no records had been deleted. The subsequent test-fixture incident is documented below.
+- [x] Isolate all backend tests in a unique temporary SQLite database before app initialization; override FastAPI database dependencies, guard destructive fixtures, and safely clean up only the test-owned database.
+- [x] Verify the full backend suite (45 passed) leaves the live database byte-identical by comparing consistent pre/post SQLite backups; restore and verify Gemini / `gemini-2.5-flash`.
+- [x] Carve copies of both post-incident backups only; save 411 schema-valid findings to a separate forensic database. No repository or analysis rows were recovered, and 12 of 423 findings remain unaccounted for.
+- [x] Register the authorized repository once, run fresh AST/Bandit analysis at commit `0fc851297d2b9fbf343728b7b988f8d2fb631d8f`, and verify 209 findings with valid database relationships and matching dashboard totals.
+- [x] Run the final isolated backend suite (46 passed), frontend production build, and ESLint; verify the live database snapshot is byte-identical before and after tests.
+- [x] Capture and sanitize actual localhost screenshots for the dashboard, repository explorer, Bug Detector, Security Scanner, AI agents, and Code Fixer; document the finding-list pagination limitation.
+- [ ] Obtain explicit user approval before merging/restoring carved records. The requested fresh static reanalysis is complete; no carved rows were imported.
+- [x] Update [TEST_REPORT.md](TEST_REPORT.md) with live outcomes, recorded usage, failed checks, and remaining limitations.
 - [ ] Verify Docker Compose and PostgreSQL on a machine with Docker Desktop/PostgreSQL available.
 - [ ] Resolve production blockers: authentication/authorization, migrations, durable isolated workers, and production-grade operational controls.
 
@@ -54,8 +70,8 @@
 - [x] Update `.env.example`, `README.md`, and `ARCHITECTURE.md` with provider setup and safety boundaries.
 - [x] Add mocked-provider tests for structured findings, context redaction, test artifact persistence, proposal review, local PR approval, missing credentials, and loopback restriction.
 - [x] Run frontend production build, ESLint, and backend tests in an isolated verification environment (13 backend tests passed).
-- [x] Confirm no live-provider requests were attempted because no provider credentials are configured.
-- [ ] Verify live provider calls after valid credentials are intentionally configured; no live integration is claimed in this environment.
+- [x] At the initial integration checkpoint, confirm no live-provider requests were attempted without configured credentials; later live verification is recorded under Phase 5.
+- [x] Verify Gemini configuration/model selection, a minimal smoke request (30 / 30 tokens), and one explicitly approved controlled Code Fixing run (740 / 275 tokens); see [TEST_REPORT.md](TEST_REPORT.md).
 - [ ] Add Alembic migrations, authentication/authorization, durable isolated workers, and actual GitHub PR publishing before production use.
 
 ## Parallel implementation streams
